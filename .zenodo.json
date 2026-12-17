@@ -13,6 +13,11 @@
     }
   ],
   "access_right": "open",
+  "communities": [
+    {
+      "identifier": "heritace"
+    }
+  ],
   "license": "cc-by-4.0",
   "keywords": [
     "heritage buildings",
