@@ -1,0 +1,35 @@
+# Citation metadata (https://citation-file-format.github.io). GitHub shows it as "Cite this repository".
+# Add the Zenodo concept DOI (doi:) once Zenodo has archived the first release, and the ORCIDs of the authors.
+# Add the licence (license:) once the developers have chosen it.
+cff-version: 1.2.0
+message: "If you use this tool, please cite it as below."
+type: software
+title: "HeriTACE Visibility Tool: visibility of building parts from public space, for heritage retrofit assessment"
+abstract: >-
+  A browser-based tool that quantifies how visible facades and roofs are from public space, as a proof of concept
+  for heriTACE deliverable D5.6 (Task 5.3.1). It reads a 3D city mesh (OBJ, STL, PLY or DXF), places observation
+  points on the public ground, traces sight lines to every facade and roof cell (an isovist field) and gives four
+  visibility scores per surface, building part and building. A retrofit register combines the visibility score with
+  a user-defined heritage significance weight into a visual impact score. The model stays in the browser; nothing is
+  uploaded.
+authors:
+  - family-names: "Rokseth"
+    given-names: "Lillian Sve"
+    affiliation: "SINTEF"
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+  - family-names: "Lolli"
+    given-names: "Nicola"
+    affiliation: "SINTEF"
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+version: "1.0.0"
+keywords:
+  - heritage buildings
+  - historic urban environments
+  - visibility analysis
+  - isovist
+  - energy retrofit
+  - visual impact
+  - solar panels
+  - 3D city model
+repository-code: "https://github.com/HeriTACE/visibility-tool"
+url: "https://heritace.github.io/visibility-tool/"

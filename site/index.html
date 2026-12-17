@@ -4,11 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HeriTACE Visibility Tool</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
+/* HeriTACE fonts, served from this site (no request to a font service): Poppins for headings, Nunito Sans for text. */
+@font-face { font-family: "Poppins"; font-weight: 600; font-display: swap; src: url(assets/poppins.woff2) format("woff2"); }
+@font-face { font-family: "Nunito Sans"; font-weight: 400 700; font-display: swap; src: url(assets/nunitosans.woff2) format("woff2"); }
 /* Layout: fixed control panel on the left, full-bleed 3D viewport on the right; stacks (viewport first) on phones. */
 :root {
   --bg: #f1f4f6;
@@ -28,8 +27,8 @@
   --bar-a: #5b34c9;
   --bar-b: #7b8a9b;
   --bar-c: #c4ccd5;
-  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-data: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-ui: "Nunito Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -189,15 +188,29 @@ input[type="text"] { background: var(--control); border: 1px solid var(--line); 
 
 #panel > * { flex-shrink: 0; }
 
+/* ---- HeriTACE identity (D7.2): logo on top, EU emblem with the funding statement at the bottom ---- */
+h1 { font-family: "Poppins", var(--font-ui); }
+.brand img, .funding img { display: block; max-width: 100%; }
+.brand .logo { height: 46px; }
+.funding .eu { height: 40px; }   /* the emblem at least as prominent as the logo */
+:root[data-theme="dark"] :is(.logo, .eu) { background: #fff; border-radius: 6px; padding: 5px 8px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.logo, .eu) { background: #fff; border-radius: 6px; padding: 5px 8px; } }
+.status { align-self: flex-start; margin: 6px 0 0; padding: 2px 8px; border: 1px solid #c98a1b; border-left-width: 4px; border-radius: 4px; font-size: 12px; }
+.funding { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: 11px; }
+.funding p { margin: 0; }
+.funding a { color: inherit; }
+
 </style>
 </head>
 <body>
 <div id="app">
   <aside id="panel">
+    <div class="brand"><img class="logo" src="assets/heritace-logo.png" alt="HeriTACE"></div>
     <header class="hdr">
       <div>
         <h1>HeriTACE Visibility Tool</h1>
         <p class="sub">Visibility of building parts from public space, for heritage retrofit assessment (Task 5.3.1, proof of concept).</p>
+        <p class="status"><b>In development</b>: results may still change.</p>
       </div>
       <button type="button" id="methBtn">Methodology</button>
     </header>
@@ -397,6 +410,12 @@ input[type="text"] { background: var(--control); border: 1px solid var(--line); 
       <div id="exports" class="bars"></div>
       <textarea id="csv" hidden readonly aria-label="Copy fallback"></textarea>
     </section>
+
+    <footer class="funding">
+      <img class="eu" src="assets/eu-funded.png" alt="Funded by the European Union">
+      <p>Funded by the European Union. Views and opinions expressed are however those of the author(s) only and do not necessarily reflect those of the European Union or the European Research Executive Agency. Neither the European Union nor the granting authority can be held responsible for them. Grant Agreement n°101138672.</p>
+      <p>Developed by SINTEF for HeriTACE deliverable D5.6. <a href="https://github.com/HeriTACE/visibility-tool">Source, licence and how to cite</a>.</p>
+    </footer>
   </aside>
 
   <main id="view">
@@ -2050,12 +2069,12 @@ async function plyMesh() {
   return L.join('\n');
 }
 const EXPORTS = [
-  { label: 'Building and element scores', file: 'heritrace_building_scores.csv', mime: 'text/csv', f: csvBuildings, copy: true },
-  { label: 'Retrofit register', file: 'heritrace_retrofit_register.csv', mime: 'text/csv', f: csvRegister, copy: true },
-  { label: 'Per-surface scores', file: 'heritrace_surface_scores.csv', mime: 'text/csv', f: csvSurfaces, copy: true },
-  { label: 'Full report (JSON)', file: 'heritrace_report.json', mime: 'application/json', f: jsonReport, copy: true },
-  { label: 'Visibility map (PNG)', file: 'heritrace_visibility_map.png', mime: 'image/png', f: pngMap },
-  { label: 'Coloured mesh (PLY)', file: 'heritrace_visibility_mesh.ply', mime: 'text/plain', f: plyMesh },
+  { label: 'Building and element scores', file: 'heritace_building_scores.csv', mime: 'text/csv', f: csvBuildings, copy: true },
+  { label: 'Retrofit register', file: 'heritace_retrofit_register.csv', mime: 'text/csv', f: csvRegister, copy: true },
+  { label: 'Per-surface scores', file: 'heritace_surface_scores.csv', mime: 'text/csv', f: csvSurfaces, copy: true },
+  { label: 'Full report (JSON)', file: 'heritace_report.json', mime: 'application/json', f: jsonReport, copy: true },
+  { label: 'Visibility map (PNG)', file: 'heritace_visibility_map.png', mime: 'image/png', f: pngMap },
+  { label: 'Coloured mesh (PLY)', file: 'heritace_visibility_mesh.ply', mime: 'text/plain', f: plyMesh },
 ];
 function renderExports() {
   $('exports').innerHTML = EXPORTS.map((x, i) => `<div class="xrow"><span>${x.label}</span><button type="button" data-x="${i}" data-a="dl">Download</button>${x.copy ? `<button type="button" data-x="${i}" data-a="cp">Copy</button>` : '<span></span>'}</div>`).join('');

@@ -1,0 +1,29 @@
+{
+  "title": "HeriTACE Visibility Tool: visibility of building parts from public space, for heritage retrofit assessment",
+  "upload_type": "software",
+  "description": "<p>A browser-based tool that quantifies how visible facades and roofs are from public space, as a proof of concept for heriTACE deliverable D5.6 (Task 5.3.1). It reads a 3D city mesh (OBJ, STL, PLY or DXF), places observation points on the public ground, traces sight lines to every facade and roof cell (an isovist field) and gives four visibility scores per surface, building part and building.</p><p>A retrofit register combines the visibility score with a user-defined heritage significance weight into a visual impact score. Results can be exported as CSV, JSON, PNG and PLY.</p><p>Open <code>site/index.html</code> in a web browser to use the tool; it needs no installation, and the model stays on the user's computer.</p>",
+  "creators": [
+    {
+      "name": "Rokseth, Lillian Sve",
+      "affiliation": "SINTEF"
+    },
+    {
+      "name": "Lolli, Nicola",
+      "affiliation": "SINTEF"
+    }
+  ],
+  "access_right": "open",
+  "license": "TO-BE-CHOSEN",
+  "keywords": [
+    "heritage buildings",
+    "historic urban environments",
+    "visibility analysis",
+    "isovist",
+    "energy retrofit",
+    "visual impact",
+    "solar panels",
+    "3D city model"
+  ],
+  "language": "eng",
+  "notes": "Funded by the European Union. Views and opinions expressed are however those of the author(s) only and do not necessarily reflect those of the European Union or the European Research Executive Agency. Neither the European Union nor the granting authority can be held responsible for them. Grant Agreement n°101138672."
+}
