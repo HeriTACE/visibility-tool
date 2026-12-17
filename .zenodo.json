@@ -13,7 +13,7 @@
     }
   ],
   "access_right": "open",
-  "license": "TO-BE-CHOSEN",
+  "license": "cc-by-4.0",
   "keywords": [
     "heritage buildings",
     "historic urban environments",
@@ -25,5 +25,5 @@
     "3D city model"
   ],
   "language": "eng",
-  "notes": "Funded by the European Union. Views and opinions expressed are however those of the author(s) only and do not necessarily reflect those of the European Union or the European Research Executive Agency. Neither the European Union nor the granting authority can be held responsible for them. Grant Agreement n°101138672."
+  "notes": "Licensed under CC BY 4.0, see LICENSE. Funded by the European Union. Views and opinions expressed are however those of the author(s) only and do not necessarily reflect those of the European Union or the European Research Executive Agency. Neither the European Union nor the granting authority can be held responsible for them. Grant Agreement n°101138672."
 }

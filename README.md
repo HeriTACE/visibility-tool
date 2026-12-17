@@ -8,7 +8,7 @@ How visible are the facades and roofs of a historic neighbourhood from its stree
 this from a 3D city model, so that energy retrofits (solar panels, external insulation, new cladding, new windows)
 can be weighed against what people actually see. It is the proof of concept of heriTACE deliverable D5.6,
 *Visualisation model to assess the visual impact of energy retrofitting solutions on the building heritage value*
-(Task 5.3.1). The tool is in development: the results may still change.
+(Task 5.3.1).
 
 The tool runs entirely in the web browser. It needs no installation or account, and the 3D model never leaves the
 user's computer, which matters for municipal models that may not be shared.
@@ -47,8 +47,7 @@ The tool was developed by SINTEF in Task 5.3.1 with the assistance of a generati
 which wrote and tested the code. The authors defined the method and scope, prepared the input data, directed and
 reviewed the work and checked the results (see D5.6, which also describes the automated tests).
 
-Changes for publication on this site: the HeriTACE logo, the EU emblem with the funding statement and an "In
-development" note were added; the fonts are the open HeriTACE fonts (Poppins, Nunito Sans) served from this site
+Changes for publication on this site: the HeriTACE logo and the EU emblem with the funding statement were added; the fonts are the open HeriTACE fonts (Poppins, Nunito Sans) served from this site
 instead of from a font service; the export file names start with `heritace_`. The git history holds the file as
 received.
 
@@ -56,7 +55,8 @@ received.
 
 Cite the tool with its Zenodo DOI (follows with the first release). `CITATION.cff` holds the citation metadata.
 
-Licence: to be confirmed by the developers.
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0), see `LICENSE`: you may share and adapt
+it for any purpose, with credit to the authors and a link to the licence.
 
 The fonts in `site/assets` are under the SIL Open Font License (see the `-OFL.txt` files there).
 

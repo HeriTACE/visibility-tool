@@ -1,6 +1,5 @@
 # Citation metadata (https://citation-file-format.github.io). GitHub shows it as "Cite this repository".
 # Add the Zenodo concept DOI (doi:) once Zenodo has archived the first release, and the ORCIDs of the authors.
-# Add the licence (license:) once the developers have chosen it.
 cff-version: 1.2.0
 message: "If you use this tool, please cite it as below."
 type: software
@@ -22,6 +21,7 @@ authors:
     affiliation: "SINTEF"
     # orcid: "https://orcid.org/0000-0000-0000-0000"
 version: "1.0.0"
+license: CC-BY-4.0
 keywords:
   - heritage buildings
   - historic urban environments

@@ -192,10 +192,9 @@ input[type="text"] { background: var(--control); border: 1px solid var(--line); 
 h1 { font-family: "Poppins", var(--font-ui); }
 .brand img, .funding img { display: block; max-width: 100%; }
 .brand .logo { height: 46px; }
-.funding .eu { height: 40px; }   /* the emblem at least as prominent as the logo */
+.funding .eu { height: 40px; width: auto; align-self: flex-start; }   /* keep its proportions; at least as prominent as the logo */
 :root[data-theme="dark"] :is(.logo, .eu) { background: #fff; border-radius: 6px; padding: 5px 8px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.logo, .eu) { background: #fff; border-radius: 6px; padding: 5px 8px; } }
-.status { align-self: flex-start; margin: 6px 0 0; padding: 2px 8px; border: 1px solid #c98a1b; border-left-width: 4px; border-radius: 4px; font-size: 12px; }
 .funding { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: 11px; }
 .funding p { margin: 0; }
 .funding a { color: inherit; }
@@ -210,7 +209,6 @@ h1 { font-family: "Poppins", var(--font-ui); }
       <div>
         <h1>HeriTACE Visibility Tool</h1>
         <p class="sub">Visibility of building parts from public space, for heritage retrofit assessment (Task 5.3.1, proof of concept).</p>
-        <p class="status"><b>In development</b>: results may still change.</p>
       </div>
       <button type="button" id="methBtn">Methodology</button>
     </header>
