@@ -1,0 +1,2279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HeriTACE Visibility Tool</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: fixed control panel on the left, full-bleed 3D viewport on the right; stacks (viewport first) on phones. */
+:root {
+  --bg: #f1f4f6;
+  --panel: #fafbfc;
+  --fg: #15202b;
+  --muted: #566474;
+  --line: #d6dde4;
+  --control: #ffffff;
+  --accent: #5b34c9;
+  --accent-soft: #e9e3fb;
+  --accent-fg: #ffffff;
+  --vp-bg: #e6ebf0;
+  --m-facade: #b4bcc7;
+  --m-roof: #8e99a7;
+  --m-under: #a5a0a6;
+  --m-terrain: #d3d0c7; --vp-pt: #0a7f86;
+  --bar-a: #5b34c9;
+  --bar-b: #7b8a9b;
+  --bar-c: #c4ccd5;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e141a; --panel: #141c24; --fg: #e5eaef; --muted: #92a0af; --line: #263340;
+    --control: #1a242e; --accent: #a78bfa; --accent-soft: #2a2347; --accent-fg: #140c2e;
+    --vp-bg: #0a0f14; --m-facade: #566271; --m-roof: #3d4857; --m-under: #4b4650; --m-terrain: #2b333c; --vp-pt: #4fd1c5;
+    --bar-a: #a78bfa; --bar-b: #62748a; --bar-c: #34414f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e141a; --panel: #141c24; --fg: #e5eaef; --muted: #92a0af; --line: #263340;
+  --control: #1a242e; --accent: #a78bfa; --accent-soft: #2a2347; --accent-fg: #140c2e;
+  --vp-bg: #0a0f14; --m-facade: #566271; --m-roof: #3d4857; --m-under: #4b4650; --m-terrain: #2b333c; --vp-pt: #4fd1c5;
+  --bar-a: #a78bfa; --bar-b: #62748a; --bar-c: #34414f;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font: 400 13px/1.45 var(--font-ui); overflow: hidden; }
+* { box-sizing: border-box; }
+#app { height: 100%; display: grid; grid-template-columns: 348px minmax(0, 1fr); }
+#panel {
+  min-height: 0; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line);
+  padding-block: 16px 24px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 18px;
+}
+#view { position: relative; min-width: 0; min-height: 0; background: var(--vp-bg); touch-action: none; }
+canvas#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+h1 { font: 600 17px/1.2 var(--font-ui); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font: 600 11px/1 var(--font-ui); margin: 0 0 8px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.sub { color: var(--muted); margin: 4px 0 0; }
+section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+button, select, input { font: inherit; color: inherit; }
+button, select, input[type="number"] {
+  background: var(--control); border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; min-height: 32px;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+button.primary:hover { filter: brightness(1.06); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--control); }
+.seg button { border: 0; border-radius: 0; background: transparent; padding: 6px 4px; min-height: 32px; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row > * { min-width: 0; }
+.field { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.field label, .lbl { color: var(--muted); }
+.hint { color: var(--muted); font-size: 12px; margin: 0; }
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+input[type="number"] { width: 78px; font-family: var(--font-data); text-align: right; font-variant-numeric: tabular-nums; }
+input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+.check { display: flex; gap: 8px; align-items: center; }
+details { border: 1px solid var(--line); border-radius: 4px; background: var(--control); }
+details > summary { cursor: pointer; padding: 7px 9px; color: var(--muted); }
+details[open] > summary { border-bottom: 1px solid var(--line); }
+details > div { padding: 9px; display: flex; flex-direction: column; gap: 8px; }
+.card { border: 1px solid var(--line); border-radius: 4px; padding: 9px 10px; background: var(--control); min-height: 54px; }
+.card.on { border-color: var(--accent); background: var(--accent-soft); }
+.card b { font-weight: 600; }
+.mono, .num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+dl.metrics { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; }
+dl.metrics dt { color: var(--muted); }
+dl.metrics dd { margin: 0; text-align: right; font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+.stack { display: flex; height: 10px; border-radius: 2px; overflow: hidden; background: var(--line); }
+.stack i { display: block; height: 100%; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+.legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--c); vertical-align: -1px; }
+.bars { display: flex; flex-direction: column; gap: 6px; }
+.bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; }
+.bar .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .v { font-family: var(--font-data); font-variant-numeric: tabular-nums; color: var(--muted); }
+.bar .t { grid-column: 1 / -1; height: 5px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.bar .t i { display: block; height: 100%; background: var(--bar-b); }
+.bar.cls .t i { background: var(--bar-a); }
+.ramp { height: 8px; border-radius: 2px; background: linear-gradient(90deg, #440154, #472d7b, #3b528b, #2c728e, #21908d, #27ad81, #5cc863, #aadc32, #fde725); }
+.ramp-lbl { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+#hud { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: 10px; display: flex; justify-content: space-between; gap: 12px; pointer-events: none; color: var(--muted); font-size: 12px; }
+#hud span { background: color-mix(in srgb, var(--vp-bg) 78%, transparent); padding: 2px 6px; border-radius: 3px; }
+#busy { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: color-mix(in srgb, var(--vp-bg) 70%, transparent); z-index: 4; }
+#busy.on { display: flex; }
+#busy > div { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; width: min(320px, 80%); display: flex; flex-direction: column; gap: 8px; }
+#busy .track { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+#busy .track i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .1s linear; }
+#drop { position: absolute; inset: 10px; border: 2px dashed var(--accent); border-radius: 8px; display: none; align-items: center; justify-content: center; font: 600 18px var(--font-ui); background: color-mix(in srgb, var(--vp-bg) 85%, transparent); z-index: 5; pointer-events: none; }
+#drop.on { display: flex; }
+#msg { color: var(--accent); min-height: 0; margin: 0; font-size: 12px; }
+textarea#csv { width: 100%; height: 90px; font: 11px var(--font-data); background: var(--control); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; }
+@media (max-width: 760px) {
+  body { overflow: auto; }
+  #app { grid-template-columns: 1fr; grid-template-rows: 62vh auto; height: auto; min-height: 100%; }
+  #view { grid-row: 1; }
+  #panel { grid-row: 2; overflow: visible; border-right: 0; border-top: 1px solid var(--line); }
+}
+@media (prefers-reduced-motion: reduce) { #busy .track i { transition: none; } }
+
+/* ---- HeriTACE additions ---- */
+:root { --ramp: linear-gradient(90deg, #2c5fd8 0%, #1f96c8 30%, #2eb872 50%, #f2d03b 72%, #d6301d 100%); }
+.seg.auto { display: inline-grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+#steps { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--control); }
+#steps button { border: 0; border-right: 1px solid var(--line); border-radius: 0; background: transparent; padding: 5px 1px; min-height: 46px; line-height: 1.15; font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+#steps button:last-child { border-right: 0; }
+#steps button b { font: 600 13px var(--font-data); }
+#steps button[aria-selected="true"] { background: var(--accent); color: var(--accent-fg); }
+.step { display: flex; flex-direction: column; gap: 12px; }
+.step[hidden] { display: none; }
+.hdr { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.hdr button { white-space: nowrap; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.two button { width: 100%; }
+.chip { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; background: var(--c); vertical-align: -1px; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+#tools { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; pointer-events: none; z-index: 3; }
+#tools > * { pointer-events: auto; }
+#tools .seg { background: color-mix(in srgb, var(--panel) 94%, transparent); }
+#tools .seg button { padding: 5px 9px; }
+#tools .lab { font-size: 11px; color: var(--muted); margin: 0 0 2px 2px; text-transform: uppercase; letter-spacing: .06em; }
+#legend { position: absolute; left: 12px; bottom: 36px; width: min(310px, calc(100% - 24px)); background: color-mix(in srgb, var(--panel) 95%, transparent); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px 9px; display: none; z-index: 3; font-size: 12px; }
+#legend.on { display: block; }
+#legend .t { font-weight: 600; margin-bottom: 6px; }
+#legend .bar { height: 10px; border-radius: 2px; background: var(--ramp); }
+#legend .ticks { display: flex; justify-content: space-between; font-family: var(--font-data); color: var(--muted); margin: 2px 0 6px; }
+#legend .cl { display: grid; grid-template-columns: auto 1fr auto auto; gap: 3px 8px; align-items: center; }
+#legend .cl span.v { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+#busy .row button { margin-top: 2px; }
+.reg { border: 1px solid var(--line); border-radius: 4px; background: var(--control); padding: 8px 9px; display: flex; flex-direction: column; gap: 6px; }
+.reg.on { border-color: var(--accent); }
+.reg .top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.reg .top .nm { background: none; border: 0; padding: 0; min-height: 0; text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.reg .top .x { min-height: 26px; padding: 2px 8px; }
+.reg .ctl { display: grid; grid-template-columns: 1fr 78px; gap: 6px; }
+.reg input[type="number"] { width: 100%; }
+.reg .vis { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.reg .vis b { font: 600 15px var(--font-data); }
+.bar.vis .t i { background: var(--accent); }
+input[type="text"] { background: var(--control); border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; min-height: 32px; width: 100%; }
+.formula { font-family: var(--font-data); background: var(--control); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; font-size: 12px; overflow-x: auto; white-space: pre; }
+.note { border-left: 3px solid var(--accent); padding: 2px 0 2px 9px; color: var(--muted); font-size: 12px; margin: 0; }
+.xrow { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; }
+.xrow button { padding: 5px 9px; }
+#meth { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 82%, transparent); z-index: 20; display: none; overflow: auto; padding: 20px 12px; }
+#meth.on { display: block; }
+#meth article { max-width: 780px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px 24px 28px; font-size: 14px; line-height: 1.55; }
+#meth article h2 { font: 600 20px/1.2 var(--font-ui); text-transform: none; letter-spacing: -.01em; color: var(--fg); margin: 0 0 4px; }
+#meth article h3 { font: 600 15px/1.3 var(--font-ui); margin: 22px 0 6px; }
+#meth article p, #meth article li { margin: 6px 0; }
+#meth article ul, #meth article ol { padding-left: 20px; }
+#meth article table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 8px 0; }
+#meth article th, #meth article td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
+#meth article code { font-family: var(--font-data); font-size: 12.5px; }
+#meth .close { position: sticky; top: 0; float: right; }
+@media (max-width: 760px) { #legend { bottom: 30px; } }
+
+#panel > * { flex-shrink: 0; }
+
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <header class="hdr">
+      <div>
+        <h1>HeriTACE Visibility Tool</h1>
+        <p class="sub">Visibility of building parts from public space, for heritage retrofit assessment (Task 5.3.1, proof of concept).</p>
+      </div>
+      <button type="button" id="methBtn">Methodology</button>
+    </header>
+
+    <nav id="steps" role="tablist" aria-label="Workflow steps">
+      <button type="button" role="tab" data-step="1" aria-selected="true"><b>1</b>Model</button>
+      <button type="button" role="tab" data-step="2" aria-selected="false"><b>2</b>Points</button>
+      <button type="button" role="tab" data-step="3" aria-selected="false"><b>3</b>Field</button>
+      <button type="button" role="tab" data-step="4" aria-selected="false"><b>4</b>Scores</button>
+      <button type="button" role="tab" data-step="5" aria-selected="false"><b>5</b>Retrofit</button>
+      <button type="button" role="tab" data-step="6" aria-selected="false"><b>6</b>Export</button>
+    </nav>
+
+    <div>
+      <div class="card" id="selInfo" aria-live="polite">Nothing selected. Click a surface in the 3D view.</div>
+      <p id="msg" role="status"></p>
+    </div>
+
+    <!-- 1 MODEL -->
+    <section class="step" id="st1">
+      <div>
+        <h2>Model preparation</h2>
+        <div class="row">
+          <button class="primary" id="openBtn" type="button">Open 3D file</button>
+          <button id="demoBtn" type="button">Demo neighbourhood</button>
+        </div>
+        <input id="file" type="file" accept=".obj,.stl,.ply,.dxf,.3dm,.dwg" hidden>
+        <p class="hint">Or drop a file on the page. Reads OBJ, STL, PLY and DXF meshes. The file stays in your browser.</p>
+      </div>
+      <div class="card" id="modelInfo" aria-live="polite">Loading…</div>
+      <details id="settings">
+        <summary>Model settings</summary>
+        <div>
+          <div class="field"><label for="up">Up axis</label>
+            <select id="up"><option value="z">Z up (Rhino)</option><option value="y">Y up</option></select></div>
+          <div class="field"><label for="unit">Model units</label>
+            <select id="unit"><option value="m">metres</option><option value="cm">centimetres</option><option value="mm">millimetres</option><option value="ft">feet</option></select></div>
+          <div class="field"><label for="elems">Buildings are defined by</label>
+            <select id="elems"><option value="pieces">Connected pieces</option><option value="objects">OBJ objects / DXF layers</option></select></div>
+          <div class="field"><label for="detail">Surface cell size</label>
+            <select id="detail"><option value="1.5">Fine (1.5 m)</option><option value="3" selected>Medium (3 m)</option><option value="6">Coarse (6 m)</option></select></div>
+          <div class="field"><label for="groundTol">Ground tolerance (m)</label>
+            <input type="number" id="groundTol" min="0" max="20" step="0.1" value="0.5"></div>
+          <label class="check"><input type="checkbox" id="flip"> Flip normals</label>
+          <p class="hint">Normals are oriented automatically. If rays start inside a building, flip them. Upward faces within the ground tolerance of the lowest point are treated as terrain.</p>
+        </div>
+      </details>
+
+      <div>
+        <h2>Surface classification</h2>
+        <div class="card" id="classInfo">–</div>
+        <p class="hint">Automatic rules: terrain = named ground/street/terrain, a large flat element, or upward faces at ground level. Remaining upward faces are roofs, steep faces are facades, downward faces are undersides.</p>
+      </div>
+      <div>
+        <h2>Manual correction</h2>
+        <p class="hint">Select surfaces with the Pick tool (Segment, Facades, Roofs, Element), then assign a class:</p>
+        <div class="two">
+          <button type="button" data-cls="0"><span class="chip" style="--c:var(--m-facade)"></span>Facade</button>
+          <button type="button" data-cls="1"><span class="chip" style="--c:var(--m-roof)"></span>Roof</button>
+          <button type="button" data-cls="2"><span class="chip" style="--c:var(--m-terrain)"></span>Public space</button>
+          <button type="button" data-cls="3"><span class="chip" style="--c:var(--m-under)"></span>Inaccessible</button>
+        </div>
+        <div class="two">
+          <button type="button" id="reAuto">Re-run automatic rules</button>
+          <button type="button" id="reReset">Undo manual edits</button>
+        </div>
+        <p class="hint">“Inaccessible” surfaces (private courtyards, water, undersides) carry no viewpoints and are not scored, but still block sight lines.</p>
+      </div>
+    </section>
+
+    <!-- 2 VIEWPOINTS -->
+    <section class="step" id="st2" hidden>
+      <div>
+        <h2>Public-space observation points</h2>
+        <p class="hint">A regular grid is laid over the analysis area (a circle, or polygons you draw). A point is kept only if a vertical ray from above lands on a surface classified as public space, so roofs, walls, building interiors and inaccessible surfaces are excluded. Points are placed at eye height above the ground.</p>
+      </div>
+      <div class="field"><label for="areaMode">Analysis area</label>
+        <select id="areaMode"><option value="radius" selected>Circle (radius)</option><option value="polygon">Drawn polygon(s)</option></select></div>
+      <div id="radiusBlock" class="step">
+        <div class="field"><label for="vpRadius">Analysis radius (m)</label><input type="number" id="vpRadius" min="5" max="5000" step="5" value="250"></div>
+        <div class="row">
+          <button type="button" id="focusSel">Centre on selection</button>
+          <button type="button" id="focusReset">Centre on model</button>
+        </div>
+        <p class="hint" id="focusInfo">Analysis area is centred on the model.</p>
+      </div>
+      <div id="polyBlock" class="step" hidden>
+        <p class="hint">Draw the area on the ground in the 3D view. Click to add corners; finish with Enter, a double-click, or a click on the first corner. Add excluded polygons to cut holes, for example private courtyards. Only ground classified as public space receives points. Use Top view to draw more easily.</p>
+        <div class="two">
+          <button type="button" id="drawAdd" class="primary">Draw polygon</button>
+          <button type="button" id="drawSub">Draw exclusion</button>
+        </div>
+        <div class="two">
+          <button type="button" id="drawFinish" hidden>Finish polygon</button>
+          <button type="button" id="drawUndo" hidden>Undo last point</button>
+          <button type="button" id="drawCancel" hidden>Cancel drawing</button>
+          <button type="button" id="topView">Top view</button>
+        </div>
+        <div id="polyList" class="bars"></div>
+        <button type="button" id="polyClear" hidden>Remove all polygons</button>
+      </div>
+      <div class="field"><label for="vpSpacing">Point spacing (m)</label><input type="number" id="vpSpacing" min="0.5" max="200" step="0.5" value="10"></div>
+      <div class="field"><label for="vpDist">Visibility distance (m)</label><input type="number" id="vpDist" min="5" max="2000" step="5" value="120"></div>
+      <div class="field"><label for="minAngle">Smallest visible angle (°)</label><input type="number" id="minAngle" min="0.1" max="10" step="0.1" value="1"></div>
+      <p class="hint" id="limitNote" aria-live="polite">Select a surface or building in the 3D view to see the farthest distance at which it can still be made out.</p>
+      <button type="button" id="useLimit" hidden>Use as visibility distance</button>
+      <div class="field"><label for="vpEye">Eye height (m)</label><input type="number" id="vpEye" min="0.5" max="3" step="0.1" value="1.6"></div>
+      <details><summary>Advanced</summary><div>
+        <div class="field"><label for="vpMax">Maximum viewpoints</label><input type="number" id="vpMax" min="100" max="40000" step="100" value="8000"></div>
+        <p class="hint">If the grid gives more points than this, the spacing is increased automatically.</p>
+      </div></details>
+      <button class="primary" id="vpBtn" type="button">Generate observation points</button>
+      <div class="card" id="vpInfo" aria-live="polite">–</div>
+      <label class="check"><input type="checkbox" id="showVp" checked> Show observation points</label>
+    </section>
+
+    <!-- 3 FIELD -->
+    <section class="step" id="st3" hidden>
+      <div>
+        <h2>Isovist field</h2>
+        <p class="hint">From every observation point, sight lines are cast to the facade and roof cells within the visibility distance. A cell is visible when its front side faces the point and nothing blocks the line. The relationship is accumulated per surface cell (the reverse of the usual “what does this point see?”).</p>
+      </div>
+      <button class="primary" id="fieldBtn" type="button">Compute isovist field</button>
+      <div class="card" id="fieldInfo" aria-live="polite">Generate observation points first.</div>
+      <div>
+        <h2>Inspect one viewpoint</h2>
+        <p class="hint">Choose Pick → Viewpoint in the 3D view and click the ground. The surfaces visible from the nearest observation point are highlighted in yellow, with sample sight lines.</p>
+        <div class="card" id="inspInfo">No viewpoint inspected.</div>
+      </div>
+    </section>
+
+    <!-- 4 SCORES -->
+    <section class="step" id="st4" hidden>
+      <div>
+        <h2>Visibility score</h2>
+        <div class="field"><label for="scoreMode">Score definition</label>
+          <select id="scoreMode">
+            <option value="binary">Binary (Benedikt)</option>
+            <option value="angle">Angle-weighted</option>
+            <option value="distance">Distance-weighted</option>
+            <option value="combined" selected>Combined</option>
+          </select></div>
+        <div class="field"><label for="wfun">Distance weight</label>
+          <select id="wfun">
+            <option value="inv2" selected>1 ÷ (1 + (d÷D₀)²)</option>
+            <option value="exp">Exponential, half at D₀</option>
+            <option value="lin">Linear to visibility distance</option>
+          </select></div>
+        <div class="field"><label for="d0">Half-visibility distance D₀ (m)</label><input type="number" id="d0" min="1" max="2000" step="1" value="50"></div>
+        <div class="field"><label for="scale">Map colour scale</label>
+          <select id="scale"><option value="p98" selected>Auto (98th percentile)</option><option value="max">Auto (maximum)</option><option value="abs1">Fixed 0 – 1</option></select></div>
+        <label class="check"><input type="checkbox" id="smooth" checked> Smooth map between cells</label>
+        <p class="hint" id="scoreHint">Every score is a share of all observation points, so it runs from 0 to 1.</p>
+      </div>
+      <div>
+        <h2>Selected element</h2>
+        <div id="selMetrics"><p class="hint">Select a facade segment, roof or building in the 3D view.</p></div>
+      </div>
+      <div>
+        <h2>Most visible buildings</h2>
+        <div id="bldList"><p class="hint">Compute the isovist field to rank buildings.</p></div>
+      </div>
+    </section>
+
+    <!-- 5 RETROFIT -->
+    <section class="step" id="st5" hidden>
+      <div>
+        <h2>Retrofit impact assessment</h2>
+        <label class="check"><input type="checkbox" id="retroOn"> Retrofit assessment mode</label>
+        <p class="hint">Assign an intervention and a heritage significance weight to selected elements. The weights are user-defined inputs in this proof of concept.</p>
+      </div>
+      <div id="retroBody" hidden class="step">
+        <div class="formula">Visual Impact Score = Visibility Score × Heritage Significance Weight</div>
+        <div class="field"><label for="rName">Element name</label><input type="text" id="rName" placeholder="Uses the selection name"></div>
+        <div class="field"><label for="rInt">Intervention</label>
+          <select id="rInt">
+            <option>Solar panels</option><option>External insulation</option><option>New cladding</option><option>Window replacement</option>
+          </select></div>
+        <div class="field"><label for="rSig">Heritage significance</label>
+          <select id="rSig"><option value="0.25">Low (0.25)</option><option value="0.5" selected>Medium (0.5)</option><option value="0.75">High (0.75)</option><option value="1">Exceptional (1.0)</option><option value="c">Custom</option></select></div>
+        <div class="field"><label for="rW">Significance weight (0 – 1)</label><input type="number" id="rW" min="0" max="1" step="0.05" value="0.5"></div>
+        <button class="primary" id="rAdd" type="button">Add current selection to register</button>
+        <label class="check"><input type="checkbox" id="showInterv" checked> Show interventions on the model</label>
+        <div class="legend" id="intLegend"></div>
+        <div id="regList" class="bars"></div>
+        <p class="note" id="regNote">The visibility score used is the one chosen in step 4.</p>
+      </div>
+    </section>
+
+    <!-- 6 EXPORT -->
+    <section class="step" id="st6" hidden>
+      <div>
+        <h2>Exports</h2>
+        <p class="hint">Scores, register and per-surface values reflect the score definition and parameters currently set. Model coordinates are metres relative to the model’s bounding-box centre and lowest point.</p>
+      </div>
+      <label class="check"><input type="checkbox" id="jsonCells"> Include per-surface scores in the JSON report</label>
+      <div id="exports" class="bars"></div>
+      <textarea id="csv" hidden readonly aria-label="Copy fallback"></textarea>
+    </section>
+  </aside>
+
+  <main id="view">
+    <canvas id="gl" aria-label="3D model view. Drag to orbit, right-drag or shift-drag to pan, scroll to zoom, click to select."></canvas>
+    <div id="tools">
+      <div>
+        <div class="lab">Pick</div>
+        <div class="seg auto" id="picks" role="group" aria-label="Pick type">
+          <button type="button" data-pick="segment" aria-pressed="true" title="One flat surface: a facade segment or a roof plane">Segment</button>
+          <button type="button" data-pick="facades" aria-pressed="false" title="All facades of the building you click">Facades</button>
+          <button type="button" data-pick="roofs" aria-pressed="false" title="All roof faces of the building you click">Roofs</button>
+          <button type="button" data-pick="element" aria-pressed="false" title="The whole building (or terrain piece) you click">Element</button>
+          <button type="button" data-pick="viewpoint" aria-pressed="false" title="Inspect the isovist of the nearest observation point">Viewpoint</button>
+        </div>
+      </div>
+      <div>
+        <div class="lab">Score</div>
+        <div class="seg auto" id="modes" role="group" aria-label="Score definition">
+          <button type="button" data-mode="binary" aria-pressed="false" title="Binary visibility after Benedikt (1979)">Binary</button>
+          <button type="button" data-mode="angle" aria-pressed="false">Angle</button>
+          <button type="button" data-mode="distance" aria-pressed="false">Distance</button>
+          <button type="button" data-mode="combined" aria-pressed="true">Combined</button>
+        </div>
+      </div>
+    </div>
+    <div id="legend" aria-live="polite"></div>
+    <div id="hud"><span>Drag: orbit · Shift/right-drag: pan · Scroll: zoom · Click: pick · Esc: clear</span><span id="hudInfo"></span></div>
+    <div id="busy"><div><div id="busyTxt">Working…</div><div class="track"><i id="busyBar"></i></div><div class="row"><button type="button" id="busyCancel" hidden>Cancel</button></div></div></div>
+    <div id="drop">Drop a 3D file to analyse</div>
+  </main>
+</div>
+
+<div id="meth" role="dialog" aria-modal="true" aria-labelledby="methT">
+  <article>
+    <button type="button" class="close" id="methClose">Close</button>
+    <h2 id="methT">Methodology</h2>
+    <p class="muted">How the numbers in this tool are produced, and what they do and do not mean. Implemented from the Task 5.3.1 brief; check parameter choices against Deliverable D5.6 before using results in the project.</p>
+
+    <h3>1 · Isovist theory (Benedikt, 1979)</h3>
+    <p>An <b>isovist</b> is the set of all points visible from one vantage point in an environment (Benedikt, 1979, <i>To take hold of space: isovists and isovist fields</i>, Environment and Planning B 6). Evaluating an isovist measure (area, perimeter, openness…) at many vantage points gives an <b>isovist field</b>. The 2D concept extends to 3D (e.g. Morello and Ratti, 2009), where the isovist is a volume and its boundary is the visible part of the surrounding surfaces.</p>
+    <p>In the pure Benedikt reading, visibility is binary: a surface is either in the isovist or not. This tool uses that as the <b>Binary</b> score and adds optional weights for viewing angle and distance.</p>
+
+    <h3>2 · Public-space visibility analysis</h3>
+    <ol>
+      <li><b>Classification.</b> Geometry is split into facades, roofs, terrain / public space and inaccessible or other surfaces, automatically and then manually corrected.</li>
+      <li><b>Observation points.</b> A grid with the chosen spacing covers the analysis area, which is a circle (analysis radius) or one or more polygons drawn by the user, minus any excluded polygons. A point is accepted only if a vertical ray from above hits a public-space surface first. Accepted points are lifted to eye height.</li>
+      <li><b>Isovist field.</b> From each point, a sight line is traced to the centre of each facade or roof cell within the visibility distance. The cell is visible if its front side faces the point and the line is not blocked by any geometry (buildings, terrain).</li>
+      <li><b>Reversal.</b> Instead of asking what a point sees, results are accumulated per surface cell: from how many public viewpoints can this part be seen?</li>
+    </ol>
+    <p>Because every viewpoint contributes equally, a building that fronts a large open square scores higher than one in a narrow lane, which is the intended behaviour.</p>
+
+    <h3>3 · Visibility score computation</h3>
+    <p>For a surface cell <i>c</i>, N observation points in total, and V(c) the set of points that see it at distance d<sub>i</sub> with viewing angle θ<sub>i</sub> (the angle between the sight line and the surface normal):</p>
+    <div class="formula">Binary      B(c) = |V(c)| ÷ N
+Angle       A(c) = Σ cos θ<sub>i</sub> ÷ N
+Distance    D(c) = Σ w(d<sub>i</sub>) ÷ N
+Combined    C(c) = Σ cos θ<sub>i</sub> · w(d<sub>i</sub>) ÷ N
+
+w(d) = 1 ÷ (1 + (d ÷ D₀)²)     (default; weight 0.5 at D₀)</div>
+    <p>All four scores lie between 0 and 1. For an element (a facade segment, all roofs of a building, a whole building or a custom selection) the score is the <b>area-weighted mean</b> of its cells. Further metrics:</p>
+    <table>
+      <tr><th>Metric</th><th>Meaning</th></tr>
+      <tr><td>Visible viewpoint count</td><td>Number of observation points that see at least one cell of the element.</td></tr>
+      <tr><td>Percentage of viewpoints</td><td>That count divided by N, all points in the analysis area.</td></tr>
+      <tr><td>Mean viewing distance</td><td>Mean of d over all point–cell relationships, weighted by cell area.</td></tr>
+      <tr><td>Maximum viewing distance</td><td>Longest unobstructed sight line to the element.</td></tr>
+      <tr><td>Mean viewpoints per cell</td><td>Area-weighted average of |V(c)|; the Binary score is this divided by N.</td></tr>
+    </table>
+    <p>The distance weight is evaluated from 24 stored distance bins per cell, so changing D₀ or the weight function updates the map instantly without new ray casting (the bin width is the visibility distance ÷ 24).</p>
+
+    <h3>4 · Heritage-impact assessment logic</h3>
+    <p>In retrofit mode each selected element receives an intervention (solar panels, external insulation, new cladding, window replacement) and a heritage significance weight W between 0 and 1.</p>
+    <div class="formula">Visual Impact Score = Visibility Score × Heritage Significance Weight</div>
+    <p>The visibility score is the element’s score under the active definition. The result ranks where an intervention would be both seen by many people and applied to something that matters. It does <b>not</b> model the appearance of the intervention (colour, reflectivity, texture), so a solar panel and a cladding change on the same surface get the same visual impact for the same weight. The significance weights here are placeholders entered by the user.</p>
+
+    <h3>Assumptions and limits</h3>
+    <ul>
+      <li>Visibility is tested to one sample point per surface cell (cell size set in model settings). Small elements such as windows are not resolved separately.</li>
+      <li>The visibility distance is a hard cut-off. Step 2 shows a theoretical limit for the selected element (the distance at which its best-case apparent size falls to the smallest visible angle, default 1°) as guidance for choosing it; the analysis does not use that value itself.</li>
+      <li>Surfaces are opaque. Vegetation, glazing and temporary objects are not modelled.</li>
+      <li>Viewpoints are on a regular grid on the terrain surface inside the chosen area, not along actual paths or at specific vantage points. Scores depend on the area chosen: they are shares of the points in that area.</li>
+      <li>The viewing angle uses the surface normal only. Eye-height variation and field of view of the observer are not modelled.</li>
+      <li>Results depend on the model: a missing neighbouring building changes the scores of the buildings behind it.</li>
+    </ul>
+
+    <h3>References</h3>
+    <ul>
+      <li>Benedikt, M. L. (1979). To take hold of space: isovists and isovist fields. <i>Environment and Planning B</i>, 6(1), 47–65.</li>
+      <li>Morello, E., and Ratti, C. (2009). A digital image of the city: 3-D isovists in Lynch’s urban analysis. <i>Environment and Planning B</i>, 36(5), 837–853.</li>
+      <li>HeriTACE Task 5.3.1 and Deliverable D5.6 (project documents, not reproduced here).</li>
+    </ul>
+  </article>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const tick = () => new Promise(r => setTimeout(r, 0));
+const fmt = (v, d = 0) => Number.isFinite(v) ? v.toLocaleString('en', { maximumFractionDigits: d, minimumFractionDigits: d }) : '–';
+const UNIT = { m: 1, cm: 0.01, mm: 0.001, ft: 0.3048 };
+
+/* ======================= OBJ parsing ======================= */
+async function parseOBJ(buf, prog) {
+  const u8 = new Uint8Array(buf), n = u8.length;
+  let V = new Float64Array(3 << 16), nv = 0;
+  let F = new Int32Array(3 << 16), nf = 0;
+  let TG = new Int32Array(1 << 16);
+  const groups = [], gmap = new Map();
+  const gid = name => { let g = gmap.get(name); if (g === undefined) { g = groups.length; groups.push(name); gmap.set(name, g); } return g; };
+  let cur = gid('default');
+  const dec = new TextDecoder();
+  const poly = new Int32Array(256);
+  let p = 0, lastY = 0;
+  function num() {
+    while (p < n && (u8[p] === 32 || u8[p] === 9)) p++;
+    let s = 1, c = u8[p];
+    if (c === 45) { s = -1; p++; } else if (c === 43) p++;
+    let v = 0;
+    while (p < n && (c = u8[p]) >= 48 && c <= 57) { v = v * 10 + (c - 48); p++; }
+    if (c === 46) {
+      p++; let fr = 0, dv = 1;
+      while (p < n && (c = u8[p]) >= 48 && c <= 57) { fr = fr * 10 + (c - 48); dv *= 10; p++; }
+      v += fr / dv;
+    }
+    if (c === 101 || c === 69) {
+      p++; let es = 1; c = u8[p];
+      if (c === 45) { es = -1; p++; } else if (c === 43) p++;
+      let e = 0;
+      while (p < n && (c = u8[p]) >= 48 && c <= 57) { e = e * 10 + (c - 48); p++; }
+      v *= Math.pow(10, es * e);
+    }
+    return s * v;
+  }
+  while (p < n) {
+    const c = u8[p], c1 = u8[p + 1];
+    if (c === 118 && c1 === 32) {
+      p += 2;
+      if (nv + 3 > V.length) { const g = new Float64Array(V.length * 2); g.set(V); V = g; }
+      V[nv++] = num(); V[nv++] = num(); V[nv++] = num();
+    } else if (c === 102 && (c1 === 32 || c1 === 9)) {
+      p += 2;
+      let m = 0; const vc = nv / 3;
+      for (;;) {
+        while (p < n && (u8[p] === 32 || u8[p] === 9)) p++;
+        if (p >= n) break;
+        let ch = u8[p];
+        if (ch === 10 || ch === 13) break;
+        let sg = 1;
+        if (ch === 45) { sg = -1; p++; } else if (ch === 43) p++;
+        let v = 0, any = false;
+        while (p < n && (ch = u8[p]) >= 48 && ch <= 57) { v = v * 10 + ch - 48; p++; any = true; }
+        while (p < n && (ch = u8[p]) !== 32 && ch !== 9 && ch !== 10 && ch !== 13) p++;
+        if (!any) break;
+        if (m < 256) poly[m++] = sg < 0 ? vc - v : v - 1;
+      }
+      for (let k = 1; k + 1 < m; k++) {
+        const a = poly[0], b = poly[k], d = poly[k + 1];
+        if (a < 0 || b < 0 || d < 0 || a >= vc || b >= vc || d >= vc) continue;
+        if (nf + 3 > F.length) { const g = new Int32Array(F.length * 2); g.set(F); F = g; }
+        const ti = nf / 3;
+        if (ti >= TG.length) { const g = new Int32Array(TG.length * 2); g.set(TG); TG = g; }
+        F[nf++] = a; F[nf++] = b; F[nf++] = d; TG[ti] = cur;
+      }
+    } else if ((c === 111 || c === 103) && c1 === 32) {
+      let e = p + 2; while (e < n && u8[e] !== 10 && u8[e] !== 13) e++;
+      const name = dec.decode(u8.subarray(p + 2, e)).trim() || 'unnamed';
+      cur = gid(name);
+    }
+    while (p < n && u8[p] !== 10) p++;
+    p++;
+    if (p - lastY > 3e6) { lastY = p; prog && prog(p / n); await tick(); }
+  }
+  return { v: V.subarray(0, nv), f: F.subarray(0, nf), tg: TG.subarray(0, nf / 3), groups };
+}
+
+/* ======================= Other mesh formats ======================= */
+function finishParsed(V, nv, F, nf, TG, groups, extra) {
+  return Object.assign({ v: V.subarray(0, nv), f: F.subarray(0, nf), tg: TG.subarray(0, nf / 3), groups }, extra || {});
+}
+function parseSTL(buf) {
+  const dv = new DataView(buf);
+  let binary = false, nt = 0;
+  if (buf.byteLength >= 84) { nt = dv.getUint32(80, true); binary = 84 + nt * 50 === buf.byteLength; }
+  let V;
+  if (binary) {
+    V = new Float64Array(nt * 9);
+    for (let t = 0; t < nt; t++) { const o = 84 + t * 50 + 12; for (let k = 0; k < 9; k++) V[t * 9 + k] = dv.getFloat32(o + k * 4, true); }
+  } else {
+    const txt = new TextDecoder().decode(buf), re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g, arr = [];
+    let m; while ((m = re.exec(txt))) arr.push(+m[1], +m[2], +m[3]);
+    nt = Math.floor(arr.length / 9); V = Float64Array.from(arr.slice(0, nt * 9));
+  }
+  const F = new Int32Array(nt * 3); for (let i = 0; i < nt * 3; i++) F[i] = i;
+  return finishParsed(V, nt * 9, F, nt * 3, new Int32Array(nt), ['default']);
+}
+function parsePLY(buf) {
+  const u8 = new Uint8Array(buf), key = 'end_header';
+  let he = -1;
+  outer: for (let i = 0; i < Math.min(u8.length, 20000); i++) { for (let k = 0; k < key.length; k++) if (u8[i + k] !== key.charCodeAt(k)) continue outer; he = i; break; }
+  if (he < 0) throw new Error('Not a valid PLY file (no header end).');
+  let bs = he + key.length; if (u8[bs] === 13) bs++; if (u8[bs] === 10) bs++;
+  const lines = new TextDecoder().decode(u8.subarray(0, he)).split(/\r?\n/);
+  let fmt = 'ascii'; const els = [];
+  for (const ln of lines) {
+    const t = ln.trim().split(/\s+/);
+    if (t[0] === 'format') fmt = t[1];
+    else if (t[0] === 'element') els.push({ name: t[1], count: +t[2], props: [] });
+    else if (t[0] === 'property' && els.length) {
+      if (t[1] === 'list') els[els.length - 1].props.push({ name: t[4], list: true, ct: t[2], it: t[3] });
+      else els[els.length - 1].props.push({ name: t[2], type: t[1] });
+    }
+  }
+  const SZ = { char: 1, int8: 1, uchar: 1, uint8: 1, short: 2, int16: 2, ushort: 2, uint16: 2, int: 4, int32: 4, uint: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 };
+  const dv = new DataView(buf), le = fmt === 'binary_little_endian';
+  let pos = bs, tokens = null, ti = 0;
+  if (fmt === 'ascii') tokens = new TextDecoder().decode(u8.subarray(bs)).split(/\s+/).filter(Boolean);
+  const rd = type => {
+    if (tokens) return +tokens[ti++];
+    let v;
+    switch (type) {
+      case 'char': case 'int8': v = dv.getInt8(pos); break;
+      case 'uchar': case 'uint8': v = dv.getUint8(pos); break;
+      case 'short': case 'int16': v = dv.getInt16(pos, le); break;
+      case 'ushort': case 'uint16': v = dv.getUint16(pos, le); break;
+      case 'int': case 'int32': v = dv.getInt32(pos, le); break;
+      case 'uint': case 'uint32': v = dv.getUint32(pos, le); break;
+      case 'float': case 'float32': v = dv.getFloat32(pos, le); break;
+      default: v = dv.getFloat64(pos, le);
+    }
+    pos += SZ[type]; return v;
+  };
+  let V = new Float64Array(0), nv = 0, F = new Int32Array(3 << 12), nf = 0;
+  for (const el of els) {
+    if (el.name === 'vertex') {
+      V = new Float64Array(el.count * 3); nv = el.count * 3;
+      for (let i = 0; i < el.count; i++) for (const p of el.props) {
+        if (p.list) { const c = rd(p.ct); for (let k = 0; k < c; k++) rd(p.it); continue; }
+        const v = rd(p.type);
+        if (p.name === 'x') V[3 * i] = v; else if (p.name === 'y') V[3 * i + 1] = v; else if (p.name === 'z') V[3 * i + 2] = v;
+      }
+    } else if (el.name === 'face') {
+      for (let i = 0; i < el.count; i++) for (const p of el.props) {
+        if (!p.list) { rd(p.type); continue; }
+        const c = rd(p.ct), poly = [];
+        for (let k = 0; k < c; k++) poly.push(rd(p.it));
+        if (p.name !== 'vertex_indices' && p.name !== 'vertex_index') continue;
+        for (let k = 1; k + 1 < poly.length; k++) {
+          if (nf + 3 > F.length) { const g = new Int32Array(F.length * 2); g.set(F); F = g; }
+          F[nf++] = poly[0]; F[nf++] = poly[k]; F[nf++] = poly[k + 1];
+        }
+      }
+    } else {
+      for (let i = 0; i < el.count; i++) for (const p of el.props) { if (p.list) { const c = rd(p.ct); for (let k = 0; k < c; k++) rd(p.it); } else rd(p.type); }
+    }
+  }
+  for (let i = 0; i < nf; i++) if (F[i] < 0 || F[i] >= nv / 3) throw new Error('PLY face index out of range.');
+  return finishParsed(V, nv, F, nf, new Int32Array(nf / 3), ['default']);
+}
+function parseDXF(buf) {
+  const lines = new TextDecoder().decode(buf).split(/\r?\n/);
+  let V = new Float64Array(3 << 14), nv = 0, F = new Int32Array(3 << 14), nf = 0, TG = new Int32Array(1 << 14);
+  const groups = [], gmap = new Map(), skipped = {};
+  const gid = n => { let g = gmap.get(n); if (g === undefined) { g = groups.length; groups.push(n); gmap.set(n, g); } return g; };
+  const addV = (x, y, z) => { if (nv + 3 > V.length) { const g = new Float64Array(V.length * 2); g.set(V); V = g; } V[nv++] = x; V[nv++] = y; V[nv++] = z; return nv / 3 - 1; };
+  const addT = (a, b, c, g) => {
+    if (nf + 3 > F.length) { const h = new Int32Array(F.length * 2); h.set(F); F = h; }
+    const ti = nf / 3; if (ti >= TG.length) { const h = new Int32Array(TG.length * 2); h.set(TG); TG = h; }
+    F[nf++] = a; F[nf++] = b; F[nf++] = c; TG[ti] = g;
+  };
+  let section = '', type = '', layer = '0', unit = null, hdrVar = '';
+  let fx = [0, 0, 0, 0], fy = [0, 0, 0, 0], fz = [0, 0, 0, 0];   // 3DFACE corners
+  let poly = null, vtx = null;                                    // POLYLINE and its VERTEX
+  let mesh = null;                                                // MESH entity
+  const flush = () => {
+    if (section !== 'ENTITIES') return;
+    if (type === '3DFACE') {
+      const a = addV(fx[0], fy[0], fz[0]), b = addV(fx[1], fy[1], fz[1]), c = addV(fx[2], fy[2], fz[2]), g = gid(layer);
+      addT(a, b, c, g);
+      if (fx[3] !== fx[2] || fy[3] !== fy[2] || fz[3] !== fz[2]) { const d = addV(fx[3], fy[3], fz[3]); addT(a, c, d, g); }
+    } else if (type === 'VERTEX' && poly && vtx) { poly.verts.push(vtx); }
+    else if (type === 'SEQEND' && poly) { finishPoly(); poly = null; }
+    else if (type === 'MESH' && mesh) {
+      const base = nv / 3, g = gid(mesh.layer);
+      for (let i = 0; i + 2 < mesh.xyz.length; i += 3) addV(mesh.xyz[i], mesh.xyz[i + 1], mesh.xyz[i + 2]);
+      const fl = mesh.faces; let i = 0;
+      while (i < fl.length) { const c = fl[i++]; for (let k = 1; k + 1 < c; k++) addT(base + fl[i], base + fl[i + k], base + fl[i + k + 1], g); i += c; }
+      mesh = null;
+    }
+  };
+  const finishPoly = () => {
+    const g = gid(poly.layer);
+    if (poly.flags & 64) {                       // polyface mesh
+      const coords = poly.verts.filter(v => (v.f & 128) && (v.f & 64)), faces = poly.verts.filter(v => (v.f & 128) && !(v.f & 64));
+      const base = nv / 3; for (const c of coords) addV(c.x, c.y, c.z);
+      for (const f of faces) {
+        const ids = f.idx.filter(x => x !== 0).map(x => Math.abs(x) - 1);
+        for (let k = 1; k + 1 < ids.length; k++) if (ids[0] < coords.length && ids[k] < coords.length && ids[k + 1] < coords.length) addT(base + ids[0], base + ids[k], base + ids[k + 1], g);
+      }
+    } else if (poly.flags & 16) {                // polygon mesh (M x N grid)
+      const M = poly.m, N = poly.n, grid = poly.verts.filter(v => v.f & 64), base = nv / 3;
+      for (const c of grid) addV(c.x, c.y, c.z);
+      for (let i = 0; i + 1 < M; i++) for (let j = 0; j + 1 < N; j++) {
+        const a = base + i * N + j, b = base + (i + 1) * N + j, c = base + (i + 1) * N + j + 1, d = base + i * N + j + 1;
+        if (d - base < grid.length && c - base < grid.length) { addT(a, b, c, g); addT(a, c, d, g); }
+      }
+    } else skipped.POLYLINE = (skipped.POLYLINE || 0) + 1;
+  };
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    const code = parseInt(lines[i], 10), val = lines[i + 1].trim();
+    if (code === 0) {
+      flush(); type = val;
+      if (val === 'SECTION') { section = '?'; }
+      else if (val === 'ENDSEC') section = '';
+      else if (section === 'ENTITIES') {
+        layer = '0';
+        if (val === '3DFACE') { fx = [0, 0, 0, 0]; fy = [0, 0, 0, 0]; fz = [0, 0, 0, 0]; }
+        else if (val === 'POLYLINE') poly = { flags: 0, m: 0, n: 0, layer: '0', verts: [] };
+        else if (val === 'VERTEX') vtx = { x: 0, y: 0, z: 0, f: 0, idx: [] };
+        else if (val === 'MESH') { mesh = { layer: '0', xyz: [], faces: [] }; mesh.reading = false; }
+        else if (val !== 'SEQEND' && val !== 'ENDBLK') skipped[val] = (skipped[val] || 0) + 1;
+      }
+      continue;
+    }
+    if (section === '?' && code === 2) { section = val; continue; }
+    if (section === 'HEADER') {
+      if (code === 9) hdrVar = val;
+      else if (hdrVar === '$INSUNITS' && code === 70) { unit = { 1: 'in', 2: 'ft', 4: 'mm', 5: 'cm', 6: 'm' }[+val] || null; hdrVar = ''; }
+      continue;
+    }
+    if (section !== 'ENTITIES') continue;
+    const x = parseFloat(val);
+    if (code === 8) { layer = val; if (type === 'POLYLINE' && poly) poly.layer = val; if (type === 'MESH' && mesh) mesh.layer = val; }
+    if (type === '3DFACE') {
+      if (code >= 10 && code <= 13) fx[code - 10] = x; else if (code >= 20 && code <= 23) fy[code - 20] = x; else if (code >= 30 && code <= 33) fz[code - 30] = x;
+    } else if (type === 'POLYLINE' && poly) {
+      if (code === 70) poly.flags = +val; else if (code === 71) poly.m = +val; else if (code === 72) poly.n = +val;
+    } else if (type === 'VERTEX' && vtx) {
+      if (code === 10) vtx.x = x; else if (code === 20) vtx.y = x; else if (code === 30) vtx.z = x; else if (code === 70) vtx.f = +val; else if (code >= 71 && code <= 74) vtx.idx.push(+val);
+    } else if (type === 'MESH' && mesh) {
+      if (code === 10 || code === 20 || code === 30) mesh.xyz.push(x);
+      else if (code === 93) mesh.reading = true;
+      else if (code === 94 || code === 95 || code === 140) mesh.reading = false;
+      else if (code === 90 && mesh.reading) mesh.faces.push(+val);
+    }
+  }
+  flush();
+  if (!nf) {
+    const names = Object.keys(skipped).slice(0, 6).join(', ');
+    throw new Error('No mesh geometry found in this DXF (3DFACE, polyface, polygon mesh or MESH).' + (names ? ' It contains: ' + names + '.' : '') + ' Convert the objects to meshes in Rhino or AutoCAD first, or export as OBJ.');
+  }
+  return finishParsed(V, nv, F, nf, TG, groups, { unit });
+}
+const FORMAT_HELP = {
+  '3dm': 'Rhino .3dm files need Rhino’s own library, which this page cannot load. In Rhino, select the buildings, run Mesh (or ExportSelected) and save as OBJ, STL, PLY or DXF.',
+  'dwg': '.dwg is a closed binary format that browsers cannot read. In AutoCAD or Rhino, save the model as DXF (with meshes) or OBJ.',
+};
+async function parseAny(buf, name, prog) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  if (ext === 'obj') return parseOBJ(buf, prog);
+  if (ext === 'stl') return parseSTL(buf);
+  if (ext === 'ply') return parsePLY(buf);
+  if (ext === 'dxf') return parseDXF(buf);
+  throw new Error(FORMAT_HELP[ext] || 'Unsupported file type .' + ext + '. Use OBJ, STL, PLY or DXF.');
+}
+
+/* ======================= BVH ======================= */
+function buildBVH(P, n) {
+  const LEAF = 6;
+  const cen = new Float32Array(3 * n), idx = new Uint32Array(n);
+  for (let t = 0; t < n; t++) {
+    const o = t * 9; idx[t] = t;
+    cen[3 * t] = (P[o] + P[o + 3] + P[o + 6]) / 3;
+    cen[3 * t + 1] = (P[o + 1] + P[o + 4] + P[o + 7]) / 3;
+    cen[3 * t + 2] = (P[o + 2] + P[o + 5] + P[o + 8]) / 3;
+  }
+  const cap = Math.ceil(2 * n / 3) + 64;
+  const nb = new Float32Array(6 * cap), nl = new Int32Array(cap), ns = new Int32Array(cap), nc = new Int32Array(cap), na = new Uint8Array(cap);
+  let nodes = 1;
+  const sN = new Int32Array(256), sS = new Int32Array(256), sE = new Int32Array(256);
+  let sp = 0; sN[0] = 0; sS[0] = 0; sE[0] = n; sp = 1;
+  function qsel(lo, hi, k, ax) {
+    while (lo < hi) {
+      const pv = cen[3 * idx[(lo + hi) >> 1] + ax];
+      let i = lo, j = hi;
+      while (i <= j) {
+        while (cen[3 * idx[i] + ax] < pv) i++;
+        while (cen[3 * idx[j] + ax] > pv) j--;
+        if (i <= j) { const t = idx[i]; idx[i] = idx[j]; idx[j] = t; i++; j--; }
+      }
+      if (k <= j) hi = j; else if (k >= i) lo = i; else return;
+    }
+  }
+  while (sp > 0) {
+    sp--; const nd = sN[sp], st = sS[sp], en = sE[sp];
+    let x0 = 1e30, y0 = 1e30, z0 = 1e30, x1 = -1e30, y1 = -1e30, z1 = -1e30;
+    let cx0 = 1e30, cy0 = 1e30, cz0 = 1e30, cx1 = -1e30, cy1 = -1e30, cz1 = -1e30;
+    for (let i = st; i < en; i++) {
+      const t = idx[i], o = t * 9;
+      for (let k = 0; k < 9; k += 3) {
+        const x = P[o + k], y = P[o + k + 1], z = P[o + k + 2];
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+      }
+      const cx = cen[3 * t], cy = cen[3 * t + 1], cz = cen[3 * t + 2];
+      if (cx < cx0) cx0 = cx; if (cx > cx1) cx1 = cx; if (cy < cy0) cy0 = cy; if (cy > cy1) cy1 = cy; if (cz < cz0) cz0 = cz; if (cz > cz1) cz1 = cz;
+    }
+    const b = nd * 6, pad = 1e-4;
+    nb[b] = x0 - pad; nb[b + 1] = y0 - pad; nb[b + 2] = z0 - pad; nb[b + 3] = x1 + pad; nb[b + 4] = y1 + pad; nb[b + 5] = z1 + pad;
+    const cnt = en - st;
+    if (cnt <= LEAF) { nl[nd] = -1; ns[nd] = st; nc[nd] = cnt; continue; }
+    const ex = cx1 - cx0, ey = cy1 - cy0, ez = cz1 - cz0;
+    const ax = ex >= ey && ex >= ez ? 0 : (ey >= ez ? 1 : 2);
+    const mid = (st + en) >> 1;
+    qsel(st, en - 1, mid, ax);
+    const l = nodes++, r = nodes++;
+    nl[nd] = l; ns[nd] = r; na[nd] = ax;
+    sN[sp] = r; sS[sp] = mid; sE[sp] = en; sp++;
+    sN[sp] = l; sS[sp] = st; sE[sp] = mid; sp++;
+  }
+  const stack = new Int32Array(128);
+  const out = { hitT: 0, hitTri: -1 };
+  out.cast = function (ox, oy, oz, dx, dy, dz, tmax, any) {
+    const ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
+    let best = tmax, bi = -1, sp2 = 0;
+    stack[sp2++] = 0;
+    while (sp2 > 0) {
+      const nd = stack[--sp2], b = nd * 6;
+      let t1 = (nb[b] - ox) * ix, t2 = (nb[b + 3] - ox) * ix;
+      let tmin = t1 < t2 ? t1 : t2, tmx = t1 < t2 ? t2 : t1;
+      t1 = (nb[b + 1] - oy) * iy; t2 = (nb[b + 4] - oy) * iy;
+      let a = t1 < t2 ? t1 : t2, c = t1 < t2 ? t2 : t1;
+      if (a > tmin) tmin = a; if (c < tmx) tmx = c;
+      t1 = (nb[b + 2] - oz) * iz; t2 = (nb[b + 5] - oz) * iz;
+      a = t1 < t2 ? t1 : t2; c = t1 < t2 ? t2 : t1;
+      if (a > tmin) tmin = a; if (c < tmx) tmx = c;
+      if (tmx < (tmin > 0 ? tmin : 0) || tmin > best) continue;
+      const L = nl[nd];
+      if (L < 0) {
+        const s = ns[nd], e = s + nc[nd];
+        for (let i = s; i < e; i++) {
+          const t = idx[i], o = t * 9;
+          const p0x = P[o], p0y = P[o + 1], p0z = P[o + 2];
+          const e1x = P[o + 3] - p0x, e1y = P[o + 4] - p0y, e1z = P[o + 5] - p0z;
+          const e2x = P[o + 6] - p0x, e2y = P[o + 7] - p0y, e2z = P[o + 8] - p0z;
+          const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+          const det = e1x * px + e1y * py + e1z * pz;
+          if (det > -1e-14 && det < 1e-14) continue;
+          const inv = 1 / det;
+          const tx = ox - p0x, ty = oy - p0y, tz = oz - p0z;
+          const u = (tx * px + ty * py + tz * pz) * inv;
+          if (u < -1e-6 || u > 1 + 1e-6) continue;
+          const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+          const v = (dx * qx + dy * qy + dz * qz) * inv;
+          if (v < -1e-6 || u + v > 1 + 1e-6) continue;
+          const tt = (e2x * qx + e2y * qy + e2z * qz) * inv;
+          if (tt > 1e-5 && tt < best) { best = tt; bi = t; if (any) { out.hitT = best; out.hitTri = bi; return true; } }
+        }
+      } else {
+        const R = ns[nd], dd = na[nd] === 0 ? dx : (na[nd] === 1 ? dy : dz);
+        if (dd > 0) { stack[sp2++] = R; stack[sp2++] = L; } else { stack[sp2++] = L; stack[sp2++] = R; }
+      }
+    }
+    out.hitT = best; out.hitTri = bi;
+    return bi >= 0;
+  };
+  return out;
+}
+
+/* ======================= Surface refinement ======================= */
+function subdivide(P, n, L) {
+  const MAXT = Math.max(1.2e6, Math.ceil(n * 1.15));
+  const maxE2 = (a, o) => {
+    const ux = a[o + 3] - a[o], uy = a[o + 4] - a[o + 1], uz = a[o + 5] - a[o + 2], vx = a[o + 6] - a[o + 3], vy = a[o + 7] - a[o + 4], vz = a[o + 8] - a[o + 5], wx = a[o] - a[o + 6], wy = a[o + 1] - a[o + 7], wz = a[o + 2] - a[o + 8];
+    return Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, wx * wx + wy * wy + wz * wz);
+  };
+  let est = 0;
+  for (let it = 0; it < 40; it++) {
+    est = 0; const L2 = L * L;
+    for (let t = 0; t < n; t++) { const m2 = maxE2(P, t * 9); est += m2 <= L2 ? 1 : Math.max(2, 1.4 * m2 / L2); }
+    if (est <= MAXT) break;
+    L *= 1.3;
+  }
+  const L2 = L * L;
+  let out = new Float32Array(Math.ceil(est * 9 * 1.15) + 900), par = new Int32Array(Math.ceil(est * 1.15) + 100), cnt = 0;
+  const cstart = new Int32Array(n + 1), st = new Float64Array(9 * 256);
+  const emit = (t, a, b, c, d, e, f, g, h, i) => {
+    if ((cnt + 1) * 9 > out.length) { const o2 = new Float32Array(out.length * 1.5 + 900); o2.set(out); out = o2; const p2 = new Int32Array(par.length * 1.5 + 100); p2.set(par); par = p2; }
+    const q = cnt * 9; out[q] = a; out[q + 1] = b; out[q + 2] = c; out[q + 3] = d; out[q + 4] = e; out[q + 5] = f; out[q + 6] = g; out[q + 7] = h; out[q + 8] = i; par[cnt++] = t;
+  };
+  for (let t = 0; t < n; t++) {
+    cstart[t] = cnt; const o = t * 9;
+    if (maxE2(P, o) <= L2) { emit(t, P[o], P[o + 1], P[o + 2], P[o + 3], P[o + 4], P[o + 5], P[o + 6], P[o + 7], P[o + 8]); continue; }
+    let sp = 1; for (let k = 0; k < 9; k++) st[k] = P[o + k];
+    while (sp > 0) {
+      sp--; const q = sp * 9;
+      const ax = st[q], ay = st[q + 1], az = st[q + 2], bx = st[q + 3], by = st[q + 4], bz = st[q + 5], cx = st[q + 6], cy = st[q + 7], cz = st[q + 8];
+      const ab = (bx - ax) ** 2 + (by - ay) ** 2 + (bz - az) ** 2, bc = (cx - bx) ** 2 + (cy - by) ** 2 + (cz - bz) ** 2, ca = (ax - cx) ** 2 + (ay - cy) ** 2 + (az - cz) ** 2;
+      const mx = Math.max(ab, bc, ca);
+      if (mx <= L2 || sp > 250) { emit(t, ax, ay, az, bx, by, bz, cx, cy, cz); continue; }
+      let t1, t2;
+      if (mx === ab) { const mx_ = (ax + bx) / 2, my = (ay + by) / 2, mz = (az + bz) / 2; t1 = [ax, ay, az, mx_, my, mz, cx, cy, cz]; t2 = [mx_, my, mz, bx, by, bz, cx, cy, cz]; }
+      else if (mx === bc) { const mx_ = (bx + cx) / 2, my = (by + cy) / 2, mz = (bz + cz) / 2; t1 = [ax, ay, az, bx, by, bz, mx_, my, mz]; t2 = [ax, ay, az, mx_, my, mz, cx, cy, cz]; }
+      else { const mx_ = (cx + ax) / 2, my = (cy + ay) / 2, mz = (cz + az) / 2; t1 = [ax, ay, az, bx, by, bz, mx_, my, mz]; t2 = [mx_, my, mz, bx, by, bz, cx, cy, cz]; }
+      for (let k = 0; k < 9; k++) st[sp * 9 + k] = t2[k]; sp++;
+      for (let k = 0; k < 9; k++) st[sp * 9 + k] = t1[k]; sp++;
+    }
+  }
+  cstart[n] = cnt;
+  return { P: out.slice(0, cnt * 9), par: par.slice(0, cnt), cstart, n: cnt, L };
+}
+
+
+/* ======================= HeriTACE state ======================= */
+const VERSION = '4.0 HeriTACE proof of concept';
+const S = {
+  parsed: null, name: '', opts: { up: 'z', unit: 'm', elems: 'pieces', flip: false, detail: 3, groundTol: 0.5 },
+  m: null, pick: 'segment', sel: null,
+  par: { spacing: 10, radius: 250, dist: 120, eye: 1.6, maxVp: 8000, d0: 50, wfun: 'inv2' },
+  focus: [0, 0], focusSel: false,
+  area: { mode: 'radius', polys: [], draw: null },   // polys: [{ pts: [[x, y], ...], sub: bool }] in model metres
+  vp: null, vpId: 0, field: null, fieldId: 0, mode: 'combined', scale: 'p98',
+  retro: false, register: [], regId: 0, insp: null, cancel: false, uChain: Promise.resolve(),
+};
+const MODE_NAMES = { binary: 'Binary (Benedikt)', angle: 'Angle-weighted', distance: 'Distance-weighted', combined: 'Combined' };
+const CLS_NAMES = ['Facades', 'Roofs', 'Public space', 'Inaccessible / other'];
+const INTERV = { 'Solar panels': [15, 23, 42], 'External insulation': [236, 72, 153], 'New cladding': [139, 94, 52], 'Window replacement': [6, 182, 212] };
+const busyEl = $('busy'), busyTxt = $('busyTxt'), busyBar = $('busyBar'), busyCancel = $('busyCancel');
+function busy(txt, f, cancellable) { busyEl.classList.add('on'); busyTxt.textContent = txt; busyBar.style.width = Math.round(100 * (f || 0)) + '%'; busyCancel.hidden = !cancellable; }
+function unbusy() { busyEl.classList.remove('on'); }
+const msg = t => { $('msg').textContent = t || ''; };
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pct = v => fmt(v * 100, 1) + '%';
+const sc3 = v => fmt(v, v < 0.1 ? 3 : 2);
+
+async function buildModel(parsed, opts) {
+  const k = UNIT[opts.unit];
+  const nvRaw = parsed.v.length / 3, F = parsed.f, nTri = F.length / 3;
+  busy('Preparing geometry…', 0);
+  await tick();
+  const used = new Uint8Array(nvRaw);
+  for (let i = 0; i < F.length; i++) used[F[i]] = 1;
+  const X = new Float64Array(nvRaw * 3);
+  const mn = [1e300, 1e300, 1e300], mx = [-1e300, -1e300, -1e300];
+  for (let i = 0; i < nvRaw; i++) {
+    let x = parsed.v[3 * i], y = parsed.v[3 * i + 1], z = parsed.v[3 * i + 2];
+    if (opts.up === 'y') { const t = y; y = -z; z = t; }
+    x *= k; y *= k; z *= k;
+    X[3 * i] = x; X[3 * i + 1] = y; X[3 * i + 2] = z;
+    if (used[i]) {
+      if (x < mn[0]) mn[0] = x; if (x > mx[0]) mx[0] = x; if (y < mn[1]) mn[1] = y; if (y > mx[1]) mx[1] = y; if (z < mn[2]) mn[2] = z; if (z > mx[2]) mx[2] = z;
+    }
+  }
+  if (!(mx[0] >= mn[0])) throw new Error('The file has no faces.');
+  const origin = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mn[2]];
+  const ext = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]];
+  const diag = Math.hypot(ext[0], ext[1], ext[2]);
+  const tol = Math.max(diag * 1e-7, 1e-4), inv = 1 / tol;
+
+  // weld vertices
+  const wid = new Int32Array(nvRaw).fill(-1);
+  const wmap = new Map(); let nw = 0;
+  for (let i = 0; i < nvRaw; i++) {
+    if (!used[i]) continue;
+    const key = Math.round((X[3 * i] - origin[0]) * inv) + ',' + Math.round((X[3 * i + 1] - origin[1]) * inv) + ',' + Math.round((X[3 * i + 2] - origin[2]) * inv);
+    let w = wmap.get(key);
+    if (w === undefined) { w = nw++; wmap.set(key, w); }
+    wid[i] = w;
+    if ((i & 0x3ffff) === 0) { busy('Welding vertices…', i / nvRaw); await tick(); }
+  }
+  wmap.clear();
+
+  // triangles
+  let P = new Float32Array(nTri * 9), W = new Int32Array(nTri * 3), G = new Int32Array(nTri);
+  let n = 0, dropped = 0;
+  for (let t = 0; t < nTri; t++) {
+    const a = F[3 * t], b = F[3 * t + 1], c = F[3 * t + 2];
+    const wa = wid[a], wb = wid[b], wc = wid[c];
+    if (wa === wb || wb === wc || wa === wc) { dropped++; continue; }
+    const ax = X[3 * a] - origin[0], ay = X[3 * a + 1] - origin[1], az = X[3 * a + 2] - origin[2];
+    const bx = X[3 * b] - origin[0], by = X[3 * b + 1] - origin[1], bz = X[3 * b + 2] - origin[2];
+    const cx = X[3 * c] - origin[0], cy = X[3 * c + 1] - origin[1], cz = X[3 * c + 2] - origin[2];
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nx * nx + ny * ny + nz * nz < 1e-14) { dropped++; continue; }
+    const o = n * 9;
+    P[o] = ax; P[o + 1] = ay; P[o + 2] = az; P[o + 3] = bx; P[o + 4] = by; P[o + 5] = bz; P[o + 6] = cx; P[o + 7] = cy; P[o + 8] = cz;
+    W[3 * n] = wa; W[3 * n + 1] = wb; W[3 * n + 2] = wc; G[n] = parsed.tg[t];
+    n++;
+  }
+  if (n === 0) throw new Error('No usable triangles found.');
+  P = P.slice(0, n * 9); W = W.slice(0, n * 3); G = G.slice(0, n);
+
+  // vertex -> triangle incidence
+  busy('Analysing topology…', 0.1); await tick();
+  const ptr = new Int32Array(nw + 1);
+  for (let i = 0; i < 3 * n; i++) ptr[W[i] + 1]++;
+  for (let i = 0; i < nw; i++) ptr[i + 1] += ptr[i];
+  const fill = ptr.slice(0, nw), inc = new Int32Array(3 * n);
+  for (let t = 0; t < n; t++) for (let j = 0; j < 3; j++) inc[fill[W[3 * t + j]]++] = t;
+
+  // consistent orientation + edge-connected pieces
+  const comp = new Int32Array(n).fill(-1), flip = new Uint8Array(n), queue = new Int32Array(n);
+  let nc = 0;
+  for (let s = 0; s < n; s++) {
+    if (comp[s] >= 0) continue;
+    let qh = 0, qt = 0; comp[s] = nc; queue[qt++] = s;
+    while (qh < qt) {
+      const t = queue[qh++];
+      let c0 = W[3 * t], c1 = W[3 * t + 1], c2 = W[3 * t + 2];
+      if (flip[t]) { const tmp = c1; c1 = c2; c2 = tmp; }
+      for (let e = 0; e < 3; e++) {
+        const a = e === 0 ? c0 : (e === 1 ? c1 : c2), b = e === 0 ? c1 : (e === 1 ? c2 : c0);
+        for (let q = ptr[a]; q < ptr[a + 1]; q++) {
+          const u = inc[q];
+          if (u === t || comp[u] >= 0) continue;
+          const u0 = W[3 * u], u1 = W[3 * u + 1], u2 = W[3 * u + 2];
+          if (u0 !== b && u1 !== b && u2 !== b) continue;
+          const ab = (u0 === a && u1 === b) || (u1 === a && u2 === b) || (u2 === a && u0 === b);
+          flip[u] = ab ? 1 : 0; comp[u] = nc; queue[qt++] = u;
+        }
+      }
+    }
+    nc++;
+    if ((nc & 0xff) === 0) { busy('Orienting surfaces…', s / n); await tick(); }
+  }
+  // decide outward side per piece
+  const zmin = new Float64Array(nc).fill(1e30), zmax = new Float64Array(nc).fill(-1e30);
+  const cz = new Float32Array(n);
+  for (let t = 0; t < n; t++) {
+    const o = t * 9, z = (P[o + 2] + P[o + 5] + P[o + 8]) / 3; cz[t] = z; const c = comp[t];
+    if (z < zmin[c]) zmin[c] = z; if (z > zmax[c]) zmax[c] = z;
+  }
+  const bandNz = new Float64Array(nc), bandA = new Float64Array(nc), vol = new Float64Array(nc);
+  for (let t = 0; t < n; t++) {
+    const o = t * 9, c = comp[t], sg = flip[t] ? -1 : 1;
+    const ux = P[o + 3] - P[o], uy = P[o + 4] - P[o + 1], uz = P[o + 5] - P[o + 2], vx = P[o + 6] - P[o], vy = P[o + 7] - P[o + 1], vz = P[o + 8] - P[o + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const A = 0.5 * Math.hypot(nx, ny, nz);
+    if (cz[t] >= zmin[c] + 0.85 * (zmax[c] - zmin[c])) { bandNz[c] += sg * 0.5 * nz; bandA[c] += A; }
+    vol[c] += sg * (P[o] * (P[o + 4] * P[o + 8] - P[o + 5] * P[o + 7]) - P[o + 1] * (P[o + 3] * P[o + 8] - P[o + 5] * P[o + 6]) + P[o + 2] * (P[o + 3] * P[o + 7] - P[o + 4] * P[o + 6])) / 6;
+  }
+  const flipComp = new Uint8Array(nc);
+  for (let c = 0; c < nc; c++) {
+    const s = Math.abs(bandNz[c]) > 0.15 * bandA[c] ? bandNz[c] : vol[c];
+    if (s < 0) flipComp[c] = 1;
+  }
+  const TN = new Float32Array(3 * n), TA = new Float32Array(n), CLS = new Uint8Array(n);
+  for (let t = 0; t < n; t++) {
+    if (flip[t] ^ flipComp[comp[t]]) { // swap vertices 1 and 2 so winding matches the outward normal
+      const o = t * 9;
+      for (let j = 0; j < 3; j++) { const tmp = P[o + 3 + j]; P[o + 3 + j] = P[o + 6 + j]; P[o + 6 + j] = tmp; }
+      const w = W[3 * t + 1]; W[3 * t + 1] = W[3 * t + 2]; W[3 * t + 2] = w;
+    }
+    const o = t * 9;
+    const ux = P[o + 3] - P[o], uy = P[o + 4] - P[o + 1], uz = P[o + 5] - P[o + 2], vx = P[o + 6] - P[o], vy = P[o + 7] - P[o + 1], vz = P[o + 8] - P[o + 2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    TN[3 * t] = nx; TN[3 * t + 1] = ny; TN[3 * t + 2] = nz; TA[t] = 0.5 * l;
+    CLS[t] = nz > 0.5 ? 1 : (nz < -0.5 ? 2 : 0);
+  }
+  // refine large triangles so every part of a big surface (e.g. the ground) gets its own visibility value
+  busy('Refining surfaces…', 0.6); await tick();
+  const sd = subdivide(P, n, Math.max(0.25, opts.detail || 3));
+  const ns = sd.n, TN2 = new Float32Array(3 * ns), TA2 = new Float32Array(ns), CLS2 = new Uint8Array(ns), comp2 = new Int32Array(ns), G2 = new Int32Array(ns);
+  for (let s = 0; s < ns; s++) {
+    const o = sd.par[s], q = s * 9;
+    TN2[3 * s] = TN[3 * o]; TN2[3 * s + 1] = TN[3 * o + 1]; TN2[3 * s + 2] = TN[3 * o + 2];
+    CLS2[s] = CLS[o]; comp2[s] = comp[o]; G2[s] = G[o];
+    const ux = sd.P[q + 3] - sd.P[q], uy = sd.P[q + 4] - sd.P[q + 1], uz = sd.P[q + 5] - sd.P[q + 2], vx = sd.P[q + 6] - sd.P[q], vy = sd.P[q + 7] - sd.P[q + 1], vz = sd.P[q + 8] - sd.P[q + 2];
+    TA2[s] = 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+  }
+  busy('Building acceleration structure…', 0.8); await tick();
+  const bvh = buildBVH(sd.P, ns);
+
+  const m = {
+    n: ns, on: n, P: sd.P, W, G: G2, ptr, inc, comp: comp2, nc, TN: TN2, TA: TA2, CLS: CLS2, bvh, nw, dropped, groups: parsed.groups,
+    par: sd.par, cstart: sd.cstart, detail: sd.L,
+    ext, diag, origin, maxZ: ext[2],
+    score: new Float32Array(ns), minT: new Float32Array(ns).fill(Infinity),
+    nor: new Int8Array(9 * ns), col: new Uint8Array(9 * ns),
+    flipped: false,
+  };
+  S.m = m;
+  buildCorners(m);
+  setNormals(opts.flip);
+  buildElements();
+  return m;
+}
+
+function setNormals(flipUser) {
+  const m = S.m; if (!m) return;
+  const s = flipUser ? -1 : 1;
+  m.sgn = s;
+  for (let t = 0; t < m.n; t++) {
+    const x = Math.round(m.TN[3 * t] * 127 * s), y = Math.round(m.TN[3 * t + 1] * 127 * s), z = Math.round(m.TN[3 * t + 2] * 127 * s);
+    const o = t * 9;
+    m.nor[o] = x; m.nor[o + 1] = y; m.nor[o + 2] = z; m.nor[o + 3] = x; m.nor[o + 4] = y; m.nor[o + 5] = z; m.nor[o + 6] = x; m.nor[o + 7] = y; m.nor[o + 8] = z;
+  }
+}
+
+function buildElements() {
+  const m = S.m, useObj = S.opts.elems === 'objects';
+  const eid = new Int32Array(m.n); let ne = 0; const names = [];
+  if (useObj) {
+    const map = new Map();
+    for (let t = 0; t < m.n; t++) {
+      const g = m.G[t]; let e = map.get(g);
+      if (e === undefined) { e = ne++; map.set(g, e); names.push(m.groups[g]); }
+      eid[t] = e;
+    }
+  } else {
+    for (let t = 0; t < m.n; t++) eid[t] = m.comp[t];
+    ne = m.nc; for (let e = 0; e < ne; e++) names.push('Piece ' + (e + 1));
+  }
+  const area = new Float64Array(ne), cnt = new Int32Array(ne);
+  const bb = new Float32Array(ne * 6);
+  for (let e = 0; e < ne; e++) { bb[6 * e] = bb[6 * e + 1] = bb[6 * e + 2] = 1e30; bb[6 * e + 3] = bb[6 * e + 4] = bb[6 * e + 5] = -1e30; }
+  for (let t = 0; t < m.n; t++) {
+    const e = eid[t]; area[e] += m.TA[t]; cnt[e]++;
+    for (let k = 0; k < 9; k += 3) {
+      const o = t * 9 + k;
+      for (let j = 0; j < 3; j++) { const v = m.P[o + j]; if (v < bb[6 * e + j]) bb[6 * e + j] = v; if (v > bb[6 * e + 3 + j]) bb[6 * e + 3 + j] = v; }
+    }
+  }
+  m.eid = eid; m.ne = ne; m.enames = names; m.earea = area; m.ecnt = cnt; m.ebb = bb;
+}
+// Corners that share a position get one vertex id, so the map can be averaged across neighbouring cells.
+function buildCorners(m) {
+  const n3 = m.n * 3, P = m.P, q = 1000;
+  let size = 1; while (size < n3 * 2) size <<= 1;
+  const mask = size - 1, table = new Int32Array(size).fill(-1), vid = new Int32Array(n3);
+  const qx = new Int32Array(n3), qy = new Int32Array(n3), qz = new Int32Array(n3);
+  let nv = 0;
+  for (let c = 0; c < n3; c++) {
+    const ix = Math.round(P[3 * c] * q), iy = Math.round(P[3 * c + 1] * q), iz = Math.round(P[3 * c + 2] * q);
+    qx[c] = ix; qy[c] = iy; qz[c] = iz;
+    let h = (Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791)) & mask;
+    for (;;) {
+      const e = table[h];
+      if (e < 0) { table[h] = c; vid[c] = nv++; break; }
+      if (qx[e] === ix && qy[e] === iy && qz[e] === iz) { vid[c] = vid[e]; break; }
+      h = (h + 1) & mask;
+    }
+  }
+  const vstart = new Int32Array(nv + 1);
+  for (let c = 0; c < n3; c++) vstart[vid[c] + 1]++;
+  for (let i = 0; i < nv; i++) vstart[i + 1] += vstart[i];
+  const fillp = vstart.slice(0, nv), vlist = new Int32Array(n3);
+  for (let c = 0; c < n3; c++) vlist[fillp[vid[c]]++] = c;
+  m.vid = vid; m.vstart = vstart; m.vlist = vlist; m.nvert = nv;
+  m.vsc = new Float32Array(n3); m.vdist = new Float32Array(n3).fill(Infinity);
+}
+
+/* ======================= Classification ======================= */
+const TERRAIN_NAME = /terrain|ground|street|road|topo|landscape|plaza|pavement|dtm|\bdem\b|public|open[ _-]?space|\bsite\b/i;
+function autoClassify() {
+  const m = S.m, n = m.n, sg = m.sgn, P = m.P, tol = S.opts.groundTol, ne = m.ne;
+  const up = new Float64Array(ne);
+  for (let t = 0; t < n; t++) if (m.TN[3 * t + 2] * sg > 0.5) up[m.eid[t]] += m.TA[t];
+  const mfoot = m.ext[0] * m.ext[1], terr = new Uint8Array(ne);
+  for (let e = 0; e < ne; e++) {
+    const b = m.ebb, ex = b[6 * e + 3] - b[6 * e], ey = b[6 * e + 4] - b[6 * e + 1], ez = b[6 * e + 5] - b[6 * e + 2];
+    const flat = ez < 0.08 * Math.max(ex, ey, 1e-9) && up[e] > 0.8 * m.earea[e] && ex * ey > 0.25 * mfoot;
+    terr[e] = (TERRAIN_NAME.test(m.enames[e]) || flat) ? 1 : 0;
+  }
+  const cls = new Uint8Array(n);
+  for (let t = 0; t < n; t++) {
+    const o = t * 9, nz = m.TN[3 * t + 2] * sg, cz = (P[o + 2] + P[o + 5] + P[o + 8]) / 3;
+    if (terr[m.eid[t]]) cls[t] = nz > 0.5 ? 2 : (nz < -0.5 ? 3 : 0);
+    else if (nz > 0.9 && cz <= tol) cls[t] = 2;
+    else cls[t] = nz > 0.5 ? 1 : (nz < -0.5 ? 3 : 0);
+  }
+  m.CLS = cls; m.CLSauto = cls.slice(); m.terrEl = terr;
+}
+// Rebuild everything that depends on the class of each cell.
+function refreshTargets() {
+  const m = S.m, n = m.n;
+  let nT = 0; const tIdx = new Int32Array(n).fill(-1), area = [0, 0, 0, 0];
+  for (let t = 0; t < n; t++) { area[m.CLS[t]] += m.TA[t]; if (m.CLS[t] <= 1) tIdx[t] = nT++; }
+  const tList = new Int32Array(nT);
+  for (let t = 0; t < n; t++) if (tIdx[t] >= 0) tList[tIdx[t]] = t;
+  const F = new Array(m.ne), R = new Array(m.ne);
+  for (let t = 0; t < n; t++) { const e = m.eid[t], c = m.CLS[t]; if (c === 0) (F[e] || (F[e] = [])).push(t); else if (c === 1) (R[e] || (R[e] = [])).push(t); }
+  const bld = [];
+  for (let e = 0; e < m.ne; e++) {
+    if (!F[e] && !R[e]) continue;
+    const fac = Int32Array.from(F[e] || []), roof = Int32Array.from(R[e] || []), all = new Int32Array(fac.length + roof.length);
+    all.set(fac); all.set(roof, fac.length);
+    bld.push({ e, name: m.enames[e], fac, roof, all, uAll: { union: null }, uFac: { union: null }, uRoof: { union: null } });
+  }
+  m.tIdx = tIdx; m.tList = tList; m.nT = nT; m.clsArea = area; m.bld = bld; m.tg = null;
+  invalidateVP();
+}
+function reclassSelection(c) {
+  if (!S.sel || !S.m) { msg('Select surfaces first (Pick tool in the 3D view).'); return; }
+  for (const t of S.sel.list) S.m.CLS[t] = c;
+  msg(`${fmt(S.sel.list.length)} cells set to “${CLS_NAMES[c]}”.`);
+  afterClassChange();
+}
+function afterClassChange() {
+  refreshTargets(); renderClassInfo(); if (S.sel) setSelection(Array.from(S.sel.list), S.sel.seed, S.sel.mode, true);
+  repaint(); genViewpoints();
+}
+
+/* ======================= Invalidation ======================= */
+function invalidateField() {
+  S.fieldId++; S.field = null; S.insp = null; S.m && (S.m.vsKey = null);
+  for (const it of S.register) { it.union = null; it.uq = false; }
+  if (S.sel) { S.sel.union = null; S.sel.uq = false; }
+  if (S.m && S.m.bld) for (const b of S.m.bld) { for (const o of [b.uAll, b.uFac, b.uRoof]) { o.union = null; o.uq = false; } }
+  updateLines(); renderFieldInfo(); renderScores(); renderRegister(); updateLegend(); rebuildOverlay(); repaint();
+}
+function invalidateVP() { S.vp = null; S.vpId++; invalidateField(); uploadVp(); renderVpInfo(); }
+
+/* ======================= Analysis area (polygons) ======================= */
+function inPoly(x, y, pts) {                 // even-odd rule
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function polyArea(pts) { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; return Math.abs(a) / 2; }
+function groundZ(x, y) {                     // first public-space surface below the top of the model
+  const b = S.m.bvh; let z = S.m.ext[2] + 10;
+  for (let k = 0; k < 12; k++) {
+    if (!b.cast(x, y, z, 0, 0, -1, Infinity, false)) break;
+    const zz = z - b.hitT; if (S.m.CLS[b.hitTri] === 2) return zz; z = zz - 0.05;
+  }
+  return null;
+}
+/* ======================= Public-space observation points ======================= */
+async function genViewpoints() {
+  const m = S.m; if (!m) return false;
+  const id = ++S.vpId; S.vp = null; invalidateField();
+  if (!(m.clsArea[2] > 0)) { msg('No public-space surfaces are classified, so there is nowhere to place observation points. Check that the Up axis is right (Model settings), or reclassify the ground in step 1.'); uploadVp(); renderVpInfo(); return false; }
+  const p = S.par, bvh = m.bvh, zTop = m.ext[2] + 10, poly = S.area.mode === 'polygon', adds = S.area.polys.filter(q => !q.sub), subs = S.area.polys.filter(q => q.sub);
+  if (poly && !adds.length) { msg('Draw at least one polygon (step 2) to define where observation points are placed.'); uploadVp(); renderVpInfo(); return false; }
+  const R = Math.max(1, p.radius), cx = S.focus[0], cy = S.focus[1], hx = m.ext[0] / 2, hy = m.ext[1] / 2;
+  let xa, xb, ya, yb;
+  if (poly) { xa = ya = Infinity; xb = yb = -Infinity; for (const q of adds) for (const [x, y] of q.pts) { xa = Math.min(xa, x); xb = Math.max(xb, x); ya = Math.min(ya, y); yb = Math.max(yb, y); } xa = Math.max(xa, -hx); xb = Math.min(xb, hx); ya = Math.max(ya, -hy); yb = Math.min(yb, hy); }
+  else { xa = Math.max(-hx, cx - R); xb = Math.min(hx, cx + R); ya = Math.max(-hy, cy - R); yb = Math.min(hy, cy + R); }
+  const inArea = (x, y) => poly ? (adds.some(q => inPoly(x, y, q.pts)) && !subs.some(q => inPoly(x, y, q.pts))) : (x - cx) * (x - cx) + (y - cy) * (y - cy) <= R * R;
+  const cap = clamp(p.maxVp, 100, 40000);
+  let s = Math.max(0.5, p.spacing), pts = null, t0 = performance.now();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    while (((xb - xa) / s + 1) * ((yb - ya) / s + 1) > 6e5) s *= 1.25;
+    const xs = [], ys = [], zs = []; let c = 0;
+    for (let x = Math.ceil(xa / s) * s; x <= xb; x += s) for (let y = Math.ceil(ya / s) * s; y <= yb; y += s) {
+      if (!inArea(x, y)) continue;
+      const ox = x + 0.0137, oy = y + 0.0071;
+      if (bvh.cast(ox, oy, zTop, 0, 0, -1, Infinity, false) && m.CLS[bvh.hitTri] === 2) { xs.push(ox); ys.push(oy); zs.push(zTop - bvh.hitT + p.eye); }
+      if ((++c & 1023) === 0 && performance.now() - t0 > 40) { busy('Placing observation points…', 0.3); await tick(); t0 = performance.now(); if (id !== S.vpId) return false; }
+    }
+    if (xs.length <= cap || attempt === 3) { pts = { xs, ys, zs }; break; }
+    s *= Math.sqrt(xs.length / cap) * 1.02;
+  }
+  unbusy();
+  const n = pts.xs.length, P = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) { P[3 * i] = pts.xs[i]; P[3 * i + 1] = pts.ys[i]; P[3 * i + 2] = pts.zs[i]; }
+  S.vp = { n, P, spacing: s, requested: p.spacing, radius: R, cx, cy, eye: p.eye, areaMode: S.area.mode, polys: S.area.polys.map(q => ({ pts: q.pts.map(a => a.slice()), sub: q.sub })) };
+  if (!n) msg('No point landed on public space. Increase the radius, reduce the spacing, or check the classification.');;
+  uploadVp(); renderVpInfo(); renderFieldInfo(); repaint();
+  return n > 0;
+}
+
+/* ======================= Isovist field ======================= */
+// Sample point of each target cell (centre, nudged 6 cm out along the normal) plus a coarse XY hash for range queries.
+function targetGeometry(D) {
+  const m = S.m, nT = m.nT, sg = m.sgn, P = m.P;
+  const TC = new Float32Array(3 * nT), TN = new Float32Array(3 * nT), TA = new Float32Array(nT);
+  let x0 = 1e30, y0 = 1e30, x1 = -1e30, y1 = -1e30;
+  for (let k = 0; k < nT; k++) {
+    const t = m.tList[k], o = t * 9, nx = m.TN[3 * t] * sg, ny = m.TN[3 * t + 1] * sg, nz = m.TN[3 * t + 2] * sg;
+    const x = (P[o] + P[o + 3] + P[o + 6]) / 3 + nx * 0.06, y = (P[o + 1] + P[o + 4] + P[o + 7]) / 3 + ny * 0.06, z = (P[o + 2] + P[o + 5] + P[o + 8]) / 3 + nz * 0.06;
+    TC[3 * k] = x; TC[3 * k + 1] = y; TC[3 * k + 2] = z; TN[3 * k] = nx; TN[3 * k + 1] = ny; TN[3 * k + 2] = nz; TA[k] = m.TA[t];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  let g = clamp(D / 3, 6, 60);
+  while (((x1 - x0) / g + 1) * ((y1 - y0) / g + 1) > 4e6) g *= 1.5;
+  const nx = Math.floor((x1 - x0) / g) + 1, ny = Math.floor((y1 - y0) / g) + 1, start = new Int32Array(nx * ny + 1), bk = new Int32Array(nT);
+  for (let k = 0; k < nT; k++) { const b = Math.floor((TC[3 * k + 1] - y0) / g) * nx + Math.floor((TC[3 * k] - x0) / g); bk[k] = b; start[b + 1]++; }
+  for (let i = 0; i < nx * ny; i++) start[i + 1] += start[i];
+  const fill = start.slice(0, nx * ny), list = new Int32Array(nT);
+  for (let k = 0; k < nT; k++) list[fill[bk[k]]++] = k;
+  return { TC, TN, TA, g, gx0: x0, gy0: y0, nx, ny, start, list, D };
+}
+// Visits every target cell visible from (vx,vy,vz) within distance D: the 3D isovist of one point, restricted to buildings.
+function scanVP(vx, vy, vz, G, visit) {
+  const { TC, TN, start, list, g, gx0, gy0, nx, ny, D } = G, bvh = S.m.bvh, D2 = D * D;
+  const i0 = Math.max(0, Math.floor((vx - D - gx0) / g)), i1 = Math.min(nx - 1, Math.floor((vx + D - gx0) / g));
+  const j0 = Math.max(0, Math.floor((vy - D - gy0) / g)), j1 = Math.min(ny - 1, Math.floor((vy + D - gy0) / g));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const b = j * nx + i;
+    for (let q = start[b]; q < start[b + 1]; q++) {
+      const k = list[q], dx = TC[3 * k] - vx, dy = TC[3 * k + 1] - vy, dz = TC[3 * k + 2] - vz, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > D2 || d2 < 0.01) continue;
+      const d = Math.sqrt(d2), ix = dx / d, iy = dy / d, iz = dz / d, cv = -(ix * TN[3 * k] + iy * TN[3 * k + 1] + iz * TN[3 * k + 2]);
+      if (cv < 0.02) continue;                                   // back side or grazing
+      if (bvh.cast(vx, vy, vz, ix, iy, iz, d - 0.03, true)) continue; // blocked
+      visit(k, d, cv);
+    }
+  }
+}
+function scanAny(vx, vy, vz, G, ks) {
+  const { TC, TN, D } = G, bvh = S.m.bvh, D2 = D * D;
+  for (let q = 0; q < ks.length; q++) {
+    const k = ks[q], dx = TC[3 * k] - vx, dy = TC[3 * k + 1] - vy, dz = TC[3 * k + 2] - vz, d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 > D2 || d2 < 0.01) continue;
+    const d = Math.sqrt(d2), ix = dx / d, iy = dy / d, iz = dz / d;
+    if (-(ix * TN[3 * k] + iy * TN[3 * k + 1] + iz * TN[3 * k + 2]) < 0.02) continue;
+    if (!bvh.cast(vx, vy, vz, ix, iy, iz, d - 0.03, true)) return true;
+  }
+  return false;
+}
+async function computeField() {
+  const m = S.m, vp = S.vp;
+  if (!m || !vp || !vp.n) { msg('Generate observation points first (step 2).'); return false; }
+  if (!m.nT) { msg('No facades or roofs are classified, so there is nothing to score.'); return false; }
+  const D = S.par.dist, N = vp.n, nT = m.nT, id = ++S.fieldId; S.cancel = false;
+  S.field = null; S.insp = null; updateLines();
+  busy('Preparing isovist field…', 0, true); await tick();
+  const G = targetGeometry(D), nb = nT * 24 > 3e7 ? 12 : 24, inv = nb / D;
+  const hc = new Uint16Array(nT * nb), hcos = new Float32Array(nT * nb), cnt = new Uint16Array(nT);
+  const sumD = new Float64Array(nT), cosSum = new Float64Array(nT), maxD = new Float32Array(nT), minD = new Float32Array(nT).fill(Infinity);
+  const vArea = new Float32Array(N), vCount = new Uint32Array(N);
+  let va = 0, vc = 0, rel = 0;
+  const visit = (k, d, cv) => {
+    cnt[k]++; sumD[k] += d; cosSum[k] += cv; if (d > maxD[k]) maxD[k] = d; if (d < minD[k]) minD[k] = d;
+    const b = Math.min(nb - 1, (d * inv) | 0); hc[k * nb + b]++; hcos[k * nb + b] += cv; va += G.TA[k]; vc++; rel++;
+  };
+  const T0 = performance.now(); let t0 = T0;
+  for (let i = 0; i < N; i++) {
+    va = 0; vc = 0; scanVP(vp.P[3 * i], vp.P[3 * i + 1], vp.P[3 * i + 2], G, visit); vArea[i] = va; vCount[i] = vc;
+    if (performance.now() - t0 > 40) {
+      busy(`Casting sight lines… ${fmt(i)} of ${fmt(N)} points`, i / N, true); await tick(); t0 = performance.now();
+      if (S.cancel || id !== S.fieldId) { unbusy(); if (S.cancel) { msg('Isovist field cancelled.'); renderFieldInfo(); } return false; }
+    }
+  }
+  unbusy();
+  S.field = { N, nT, D, nb, cnt, sumD, cosSum, maxD, minD, hc, hcos, vArea, vCount, G, rel, seconds: (performance.now() - T0) / 1000, ver: 0, sc: null };
+  msg(''); rescore(); renderFieldInfo(); updateLegend(); renderScores(); renderRegister(); rebuildOverlay(); repaint();
+  queueUnions();
+  return true;
+}
+
+/* ======================= Scores ======================= */
+function wfun(d) {
+  const D0 = Math.max(S.par.d0, 0.01);
+  if (S.par.wfun === 'exp') return Math.exp(-Math.LN2 * d / D0);
+  if (S.par.wfun === 'lin') return Math.max(0, 1 - d / S.par.dist);
+  return 1 / (1 + (d / D0) * (d / D0));
+}
+function rescore() {
+  const f = S.field; if (!f) return;
+  const { N, nT, nb, D, hc, hcos, cnt, cosSum } = f, wb = new Float64Array(nb);
+  for (let b = 0; b < nb; b++) wb[b] = wfun((b + 0.5) * D / nb);
+  const sc = { binary: new Float32Array(nT), angle: new Float32Array(nT), distance: new Float32Array(nT), combined: new Float32Array(nT) };
+  for (let k = 0; k < nT; k++) {
+    let dw = 0, cw = 0; const base = k * nb;
+    if (cnt[k]) for (let b = 0; b < nb; b++) { const h = hc[base + b]; if (h) { dw += h * wb[b]; cw += hcos[base + b] * wb[b]; } }
+    sc.binary[k] = cnt[k] / N; sc.angle[k] = cosSum[k] / N; sc.distance[k] = dw / N; sc.combined[k] = cw / N;
+  }
+  f.sc = sc; f.ver++; f.sm = {}; f.bs = null; if (S.m) S.m.vsKey = null;
+}
+function scaleMax() {
+  const f = S.field; if (!f || !f.sc) return 1;
+  if (S.scale === 'abs1') return 1;
+  const key = S.mode + S.scale; if (f.sm[key] != null) return f.sm[key];
+  const a = f.sc[S.mode]; let v = 0;
+  if (S.scale === 'max') { for (let k = 0; k < a.length; k++) if (a[k] > v) v = a[k]; }
+  else { const pos = []; for (let k = 0; k < a.length; k++) if (a[k] > 0) pos.push(a[k]); pos.sort((x, y) => x - y); v = pos.length ? pos[Math.min(pos.length - 1, Math.floor(pos.length * 0.98))] : 0; }
+  return (f.sm[key] = Math.max(v, 1e-6));
+}
+// Area-weighted metrics of a list of cells.
+function metricsFor(list) {
+  const f = S.field, m = S.m; if (!f || !f.sc) return null;
+  const sc = f.sc; let A = 0, vis = 0, sB = 0, sA = 0, sD = 0, sC = 0, cw = 0, dw = 0, mx = 0, mn = Infinity, n = 0;
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i], k = m.tIdx[t]; if (k < 0) continue;
+    const a = m.TA[t]; A += a; n++; sB += a * sc.binary[k]; sA += a * sc.angle[k]; sD += a * sc.distance[k]; sC += a * sc.combined[k];
+    const c = f.cnt[k];
+    if (c > 0) { vis += a; cw += a * c; dw += a * f.sumD[k]; if (f.maxD[k] > mx) mx = f.maxD[k]; if (f.minD[k] < mn) mn = f.minD[k]; }
+  }
+  if (!A) return { area: 0, cells: 0, empty: true };
+  return { area: A, cells: n, visArea: vis, visShare: vis / A, binary: sB / A, angle: sA / A, distance: sD / A, combined: sC / A, meanCount: cw / A, meanPct: cw / A / f.N, meanDist: cw > 0 ? dw / cw : 0, maxDist: mx, minDist: mn === Infinity ? 0 : mn };
+}
+function keysOf(list) { const m = S.m, out = []; for (let i = 0; i < list.length; i++) { const k = m.tIdx[list[i]]; if (k >= 0) out.push(k); } return Int32Array.from(out); }
+// Number of observation points that see at least one cell of the element (needs one early-exit scan per point).
+async function unionCount(ks, id) {
+  const f = S.field, vp = S.vp; if (!ks.length) return 0;
+  let c = 0, t0 = performance.now();
+  for (let i = 0; i < f.N; i++) {
+    if (scanAny(vp.P[3 * i], vp.P[3 * i + 1], vp.P[3 * i + 2], f.G, ks)) c++;
+    if (performance.now() - t0 > 30) { await tick(); t0 = performance.now(); if (id !== S.fieldId) return null; }
+  }
+  return c;
+}
+function queueUnion(obj, getCells) {
+  if (!S.field || obj.union != null || obj.uq) return;
+  obj.uq = true;
+  S.uChain = S.uChain.then(async () => {
+    const id = S.fieldId; if (!S.field || id !== S.fieldId) { obj.uq = false; return; }
+    const v = await unionCount(keysOf(getCells()), id);
+    obj.uq = false; if (v != null && id === S.fieldId) { obj.union = v; scheduleUnionRender(); }
+  }).catch(e => { obj.uq = false; console.error(e); });
+}
+let unionRaf = 0;
+function scheduleUnionRender() { cancelAnimationFrame(unionRaf); unionRaf = requestAnimationFrame(() => { renderScores(); renderRegister(); }); }
+function queueUnions() {
+  if (S.sel) queueUnion(S.sel, () => S.sel.list);
+  for (const it of S.register) queueUnion(it, () => it.cells);
+  for (const r of buildingStats().slice(0, 12)) queueUnion(r.b.uAll, () => r.b.all);
+}
+async function allUnions() {
+  if (!S.field) return;
+  const id = S.fieldId, tot = S.m.bld.length * 3; let i = 0;
+  for (const b of S.m.bld) for (const [o, cells] of [[b.uAll, b.all], [b.uFac, b.fac], [b.uRoof, b.roof]]) {
+    busy(`Counting viewpoints per element… ${++i} of ${tot}`, i / tot, false);
+    if (o.union == null) { const v = await unionCount(keysOf(cells), id); if (v == null) { unbusy(); return; } o.union = v; }
+  }
+  unbusy();
+}
+function buildingStats() {
+  const f = S.field, m = S.m; if (!f || !f.sc) return [];
+  if (f.bs) return f.bs;
+  const res = m.bld.map((b, bi) => ({ b, bi, name: b.name, e: b.e, mAll: metricsFor(b.all), mFac: metricsFor(b.fac), mRoof: metricsFor(b.roof) }));
+  res.sort((x, y) => (y.mAll ? y.mAll[S.mode] : 0) - (x.mAll ? x.mAll[S.mode] : 0));
+  f.bs = res; return res;
+}
+
+function neighbours(t, cb) {
+  const m = S.m, W = m.W, ptr = m.ptr, inc = m.inc;
+  for (let e = 0; e < 3; e++) {
+    const a = W[3 * t + e], b = W[3 * t + (e + 1) % 3];
+    for (let q = ptr[a]; q < ptr[a + 1]; q++) {
+      const u = inc[q];
+      if (u === t) continue;
+      if (W[3 * u] === b || W[3 * u + 1] === b || W[3 * u + 2] === b) cb(u);
+    }
+  }
+}
+/* ======================= WebGL ======================= */
+const canvas = $('gl');
+const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+let progMesh, progLine, bufPos, bufNor, bufCol, lineBuf, lineCol, ptBuf, lineN = 0, ptN = 0;
+const cam = { az: -0.9, el: 0.6, dist: 100, target: [0, 0, 0], fov: 0.8 };
+let theme = {};
+function readTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const hx = n => { const c = cs.getPropertyValue(n).trim(); return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; };
+  theme = { bg: hx('--vp-bg'), facade: hx('--m-facade'), roof: hx('--m-roof'), under: hx('--m-under'), terr: hx('--m-terrain'), vpPt: hx('--vp-pt'), accent: hx('--accent') };
+  if (gl) gl.clearColor(theme.bg[0] / 255, theme.bg[1] / 255, theme.bg[2] / 255, 1);
+}
+function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+function program(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; }
+function initGL() {
+  progMesh = program(
+    'attribute vec3 aPos;attribute vec3 aNor;attribute vec3 aCol;uniform mat4 uVP;varying vec3 vN;varying vec3 vC;void main(){vN=aNor;vC=aCol;gl_Position=uVP*vec4(aPos,1.0);}',
+    'precision mediump float;varying vec3 vN;varying vec3 vC;void main(){vec3 n=normalize(vN);float a=abs(dot(n,normalize(vec3(-0.45,-0.7,0.85))));float b=abs(dot(n,normalize(vec3(0.8,0.3,0.2))));float l=0.40+0.50*a+0.18*b;gl_FragColor=vec4(vC*l,1.0);}');
+  progLine = program(
+    'attribute vec3 aPos;attribute vec4 aCol;uniform mat4 uVP;uniform float uPt;varying vec4 vC;void main(){vC=aCol;gl_PointSize=uPt;gl_Position=uVP*vec4(aPos,1.0);}',
+    'precision mediump float;varying vec4 vC;void main(){gl_FragColor=vC;}');
+  bufPos = gl.createBuffer(); bufNor = gl.createBuffer(); bufCol = gl.createBuffer(); lineBuf = gl.createBuffer(); lineCol = gl.createBuffer(); ptBuf = gl.createBuffer();
+  gl.enable(gl.DEPTH_TEST);
+}
+function uploadModel() {
+  const m = S.m;
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufPos); gl.bufferData(gl.ARRAY_BUFFER, m.P, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufNor); gl.bufferData(gl.ARRAY_BUFFER, m.nor, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufCol); gl.bufferData(gl.ARRAY_BUFFER, m.col, gl.DYNAMIC_DRAW);
+}
+function persp(fy, asp, n, f) { const t = 1 / Math.tan(fy / 2), o = new Float32Array(16); o[0] = t / asp; o[5] = t; o[10] = (f + n) / (n - f); o[11] = -1; o[14] = 2 * f * n / (n - f); return o; }
+function camBasis() {
+  const ce = Math.cos(cam.el), eye = [cam.target[0] + cam.dist * ce * Math.cos(cam.az), cam.target[1] + cam.dist * ce * Math.sin(cam.az), cam.target[2] + cam.dist * Math.sin(cam.el)];
+  let f = [cam.target[0] - eye[0], cam.target[1] - eye[1], cam.target[2] - eye[2]]; const fl = Math.hypot(...f); f = f.map(v => v / fl);
+  let r = [f[1], -f[0], 0]; const rl = Math.hypot(...r) || 1; r = r.map(v => v / rl); // f x up(0,0,1)
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { eye, f, r, u };
+}
+function viewProj() {
+  const { eye, f, r, u } = camBasis();
+  const asp = canvas.width / Math.max(1, canvas.height);
+  const near = Math.max(cam.dist * 0.01, 0.05), far = cam.dist + (S.m ? S.m.diag * 3 : 1000);
+  const P = persp(cam.fov, asp, near, far), V = new Float32Array(16);
+  V[0] = r[0]; V[4] = r[1]; V[8] = r[2]; V[1] = u[0]; V[5] = u[1]; V[9] = u[2]; V[2] = -f[0]; V[6] = -f[1]; V[10] = -f[2]; V[15] = 1;
+  V[12] = -(r[0] * eye[0] + r[1] * eye[1] + r[2] * eye[2]); V[13] = -(u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2]); V[14] = f[0] * eye[0] + f[1] * eye[1] + f[2] * eye[2];
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let rr = 0; rr < 4; rr++) { let s = 0; for (let k = 0; k < 4; k++) s += P[k * 4 + rr] * V[c * 4 + k]; o[c * 4 + rr] = s; }
+  return o;
+}
+let needDraw = false;
+function requestDraw() { if (!needDraw) { needDraw = true; requestAnimationFrame(draw); } }
+
+/* ======================= Rendering additions ======================= */
+let ovBuf, ovCol, vpBuf, ipBuf, plBuf, plCol, pvBuf, ovN = 0, vpN = 0, ipN = 0, plN = 0, pvN = 0;
+function initGL2() { ovBuf = gl.createBuffer(); ovCol = gl.createBuffer(); vpBuf = gl.createBuffer(); ipBuf = gl.createBuffer(); plBuf = gl.createBuffer(); plCol = gl.createBuffer(); pvBuf = gl.createBuffer(); }
+function uploadVp() {
+  if (!gl || !ovBuf) return;
+  const vp = S.vp; vpN = vp ? vp.n : 0;
+  gl.bindBuffer(gl.ARRAY_BUFFER, vpBuf); gl.bufferData(gl.ARRAY_BUFFER, vp ? vp.P : new Float32Array(3), gl.STATIC_DRAW);
+  requestDraw();
+}
+
+/* colour ramp: blue (low) - green (medium) - yellow - red (high) */
+const RAMP = [[0, [44, 95, 216]], [0.3, [31, 150, 200]], [0.5, [46, 184, 114]], [0.72, [242, 208, 59]], [1, [214, 48, 29]]];
+const LUT = new Uint8Array(256 * 3);
+for (let i = 0; i < 256; i++) {
+  const f = i / 255; let k = 0; while (k < RAMP.length - 2 && f > RAMP[k + 1][0]) k++;
+  const a = RAMP[k], b = RAMP[k + 1], u = clamp((f - a[0]) / (b[0] - a[0]), 0, 1);
+  for (let j = 0; j < 3; j++) LUT[3 * i + j] = Math.round(a[1][j] * (1 - u) + b[1][j] * u);
+}
+const rampRGB = v => { const i = Math.round(clamp(v, 0, 1) * 255) * 3; return [LUT[i], LUT[i + 1], LUT[i + 2]]; };
+
+// Per-corner score = mean of the neighbouring target cells in (nearly) the same plane, so colour blends across a flat
+// surface but not around a building edge.
+function ensureSmooth() {
+  const f = S.field, m = S.m, key = f.ver + ':' + S.mode; if (m.vsKey === key) return;
+  const cs = m.cs || (m.cs = new Float32Array(m.n)), a = f.sc[S.mode]; cs.fill(0);
+  for (let k = 0; k < f.nT; k++) cs[m.tList[k]] = a[k];
+  const TN = m.TN, vid = m.vid, vs = m.vstart, vl = m.vlist, vsc = m.vsc;
+  for (let t = 0; t < m.n; t++) {
+    if (m.tIdx[t] < 0) continue;
+    const nx = TN[3 * t], ny = TN[3 * t + 1], nz = TN[3 * t + 2];
+    for (let j = 0; j < 3; j++) {
+      const v = vid[3 * t + j]; let sum = 0, c = 0;
+      for (let q = vs[v]; q < vs[v + 1]; q++) {
+        const t2 = (vl[q] / 3) | 0;
+        if (m.tIdx[t2] < 0 || TN[3 * t2] * nx + TN[3 * t2 + 1] * ny + TN[3 * t2 + 2] * nz < 0.9) continue;
+        c++; sum += cs[t2];
+      }
+      vsc[3 * t + j] = c ? sum / c : 0;
+    }
+  }
+  m.vsKey = key;
+}
+function repaint() {
+  const m = S.m; if (!m || !gl) return;
+  const f = S.field, col = m.col, base = [theme.facade, theme.roof, theme.terr, theme.under];
+  const has = !!(f && f.sc), act = has ? f.sc[S.mode] : null, mx = has ? scaleMax() : 1, smooth = has && $('smooth').checked;
+  if (smooth) ensureSmooth();
+  const fadeAt = 0.02 * mx;
+  for (let t = 0; t < m.n; t++) {
+    const o = t * 9, c = base[m.CLS[t]], k = has ? m.tIdx[t] : -1;
+    for (let j = 0; j < 3; j++) {
+      let r = c[0], g = c[1], b = c[2];
+      if (k >= 0) {
+        const s = smooth ? m.vsc[3 * t + j] : act[k];
+        if (s > 0) {
+          const li = Math.round(clamp(s / mx, 0, 1) * 255) * 3, a = smooth ? Math.min(1, s / fadeAt) : 1;
+          r = c[0] + (LUT[li] - c[0]) * a; g = c[1] + (LUT[li + 1] - c[1]) * a; b = c[2] + (LUT[li + 2] - c[2]) * a;
+        }
+      }
+      col[o + 3 * j] = r; col[o + 3 * j + 1] = g; col[o + 3 * j + 2] = b;
+    }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufCol); gl.bufferData(gl.ARRAY_BUFFER, col, gl.DYNAMIC_DRAW);
+  requestDraw();
+}
+
+/* translucent overlays: current selection, retrofit interventions, cells seen from the inspected viewpoint */
+function rebuildOverlay() {
+  const m = S.m; if (!m || !gl || !ovBuf) return;
+  const parts = [];
+  if (S.sel) parts.push([S.sel.list, theme.accent, 120]);
+  if (S.retro && $('showInterv').checked) for (const it of S.register) parts.push([it.cells, INTERV[it.intervention] || [0, 0, 0], 150]);
+  if (S.insp && S.insp.cells) parts.push([S.insp.cells, [255, 214, 10], 175]);
+  let n = 0; for (const p of parts) n += p[0].length;
+  const pos = new Float32Array(n * 9), cl = new Uint8Array(n * 12); let q = 0;
+  for (const [list, c, a] of parts) for (let i = 0; i < list.length; i++, q++) {
+    const o = list[i] * 9; for (let j = 0; j < 9; j++) pos[q * 9 + j] = m.P[o + j];
+    for (let v = 0; v < 3; v++) { cl[q * 12 + v * 4] = c[0]; cl[q * 12 + v * 4 + 1] = c[1]; cl[q * 12 + v * 4 + 2] = c[2]; cl[q * 12 + v * 4 + 3] = a; }
+  }
+  ovN = n * 3;
+  gl.bindBuffer(gl.ARRAY_BUFFER, ovBuf); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, ovCol); gl.bufferData(gl.ARRAY_BUFFER, cl, gl.DYNAMIC_DRAW);
+  requestDraw();
+}
+function updateLines() {
+  if (!gl || !lineBuf) return;
+  const ins = S.insp, f = S.field;
+  if (!ins || !f) { lineN = 0; ipN = 0; requestDraw(); return; }
+  const vp = S.vp, i = ins.i, ox = vp.P[3 * i], oy = vp.P[3 * i + 1], oz = vp.P[3 * i + 2], ks = ins.ks, step = Math.max(1, Math.floor(ks.length / 160)), n = Math.ceil(ks.length / step);
+  const pos = new Float32Array(n * 6), cl = new Uint8Array(n * 8); let q = 0;
+  for (let a = 0; a < ks.length; a += step, q++) {
+    const k = ks[a]; pos[6 * q] = ox; pos[6 * q + 1] = oy; pos[6 * q + 2] = oz; pos[6 * q + 3] = f.G.TC[3 * k]; pos[6 * q + 4] = f.G.TC[3 * k + 1]; pos[6 * q + 5] = f.G.TC[3 * k + 2];
+    for (let e = 0; e < 2; e++) { cl[8 * q + 4 * e] = 255; cl[8 * q + 4 * e + 1] = 214; cl[8 * q + 4 * e + 2] = 10; cl[8 * q + 4 * e + 3] = 110; }
+  }
+  lineN = q * 2;
+  gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf); gl.bufferData(gl.ARRAY_BUFFER, pos.subarray(0, q * 6), gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, lineCol); gl.bufferData(gl.ARRAY_BUFFER, cl.subarray(0, q * 8), gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, ipBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([ox, oy, oz]), gl.DYNAMIC_DRAW); ipN = 1;
+  requestDraw();
+}
+/* outline of the analysis polygons (finished and being drawn), draped on the ground, drawn on top of the model */
+function rebuildPolys() {
+  if (!gl || !plBuf || !S.m) return;
+  const items = S.area.polys.map(q => ({ pts: q.pts, closed: true, sub: q.sub })); const d = S.area.draw;
+  if (d && d.pts.length) items.push({ pts: d.pts, closed: false, sub: d.sub, draft: true });
+  const seg = [], col = [], vtx = [];
+  for (const it of items) {
+    const c = it.draft ? [255, 214, 10] : (it.sub ? [220, 38, 38] : [37, 99, 235]), n = it.pts.length, last = it.closed ? n : n - 1;
+    const zs = it.pts.map(p => { const z = groundZ(p[0], p[1]); return z == null ? 0 : z; });
+    for (let i = 0; i < n; i++) vtx.push(it.pts[i][0], it.pts[i][1], zs[i] + 0.8);
+    for (let i = 0; i < last; i++) {
+      const a = it.pts[i], b = it.pts[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.min(300, Math.ceil(L / 4)));
+      let px = a[0], py = a[1], pz = zs[i] + 0.8;
+      for (let j = 1; j <= k; j++) {
+        const t = j / k, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, g = j === k ? zs[(i + 1) % n] : groundZ(x, y), z = (g == null ? pz - 0.8 : g) + 0.8;
+        seg.push(px, py, pz, x, y, z); col.push(c[0], c[1], c[2], 255, c[0], c[1], c[2], 255); px = x; py = y; pz = z;
+      }
+    }
+  }
+  plN = seg.length / 3; pvN = vtx.length / 3;
+  gl.bindBuffer(gl.ARRAY_BUFFER, plBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(seg), gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, plCol); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(col), gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, pvBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vtx), gl.DYNAMIC_DRAW);
+  requestDraw();
+}
+function draw() {
+  needDraw = false;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if (!S.m) return;
+  const vp = viewProj();
+  gl.disable(gl.BLEND); gl.useProgram(progMesh);
+  gl.uniformMatrix4fv(gl.getUniformLocation(progMesh, 'uVP'), false, vp);
+  const bind = (p, name, buf, size, type, norm) => { const l = gl.getAttribLocation(p, name); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, type, norm, 0, 0); return l; };
+  const la = bind(progMesh, 'aPos', bufPos, 3, gl.FLOAT, false), lb = bind(progMesh, 'aNor', bufNor, 3, gl.BYTE, true), lc = bind(progMesh, 'aCol', bufCol, 3, gl.UNSIGNED_BYTE, true);
+  gl.drawArrays(gl.TRIANGLES, 0, S.m.n * 3);
+  gl.disableVertexAttribArray(la); gl.disableVertexAttribArray(lb); gl.disableVertexAttribArray(lc);
+
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(progLine);
+  gl.uniformMatrix4fv(gl.getUniformLocation(progLine, 'uVP'), false, vp);
+  const ap = gl.getAttribLocation(progLine, 'aPos'), ac = gl.getAttribLocation(progLine, 'aCol'), uPt = gl.getUniformLocation(progLine, 'uPt');
+  if (ovN) {
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -2); gl.depthFunc(gl.LEQUAL); gl.uniform1f(uPt, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, ovBuf); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, ovCol); gl.enableVertexAttribArray(ac); gl.vertexAttribPointer(ac, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, ovN);
+    gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthFunc(gl.LESS); gl.disableVertexAttribArray(ac);
+  }
+  const pts = (buf, n, c, a, size) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 0, 0);
+    gl.disableVertexAttribArray(ac); gl.vertexAttrib4f(ac, c[0] / 255, c[1] / 255, c[2] / 255, a); gl.uniform1f(uPt, size * dpr); gl.drawArrays(gl.POINTS, 0, n);
+  };
+  if ($('showVp').checked && vpN) pts(vpBuf, vpN, theme.vpPt, 0.9, 3.5);
+  if (lineN) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, lineCol); gl.enableVertexAttribArray(ac); gl.vertexAttribPointer(ac, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+    gl.uniform1f(uPt, 1); gl.drawArrays(gl.LINES, 0, lineN); gl.disableVertexAttribArray(ac);
+  }
+  if (ipN) pts(ipBuf, ipN, [255, 214, 10], 1, 10);
+  if (plN || pvN) {
+    gl.disable(gl.DEPTH_TEST);
+    if (plN) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, plBuf); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, plCol); gl.enableVertexAttribArray(ac); gl.vertexAttribPointer(ac, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+      gl.uniform1f(uPt, 1); gl.drawArrays(gl.LINES, 0, plN); gl.disableVertexAttribArray(ac);
+    }
+    if (pvN) pts(pvBuf, pvN, S.area.draw ? [255, 214, 10] : [255, 255, 255], 1, 7);
+    gl.enable(gl.DEPTH_TEST);
+  }
+  gl.disableVertexAttribArray(ap);
+}
+function pick(cx, cy) {
+  const rc = canvas.getBoundingClientRect(), nx = 2 * (cx - rc.left) / rc.width - 1, ny = 1 - 2 * (cy - rc.top) / rc.height;
+  const { eye, f, r, u } = camBasis(), th = Math.tan(cam.fov / 2), asp = rc.width / rc.height;
+  let d = [f[0] + r[0] * nx * th * asp + u[0] * ny * th, f[1] + r[1] * nx * th * asp + u[1] * ny * th, f[2] + r[2] * nx * th * asp + u[2] * ny * th];
+  const l = Math.hypot(...d); d = d.map(v => v / l);
+  const b = S.m.bvh;
+  if (S.area.draw) { if (b.cast(eye[0], eye[1], eye[2], d[0], d[1], d[2], Infinity)) addDrawPoint(eye[0] + d[0] * b.hitT, eye[1] + d[1] * b.hitT, cx, cy); return; }
+  if (b.cast(eye[0], eye[1], eye[2], d[0], d[1], d[2], Infinity)) {
+    if (S.pick === 'viewpoint') inspectNear(eye[0] + d[0] * b.hitT, eye[1] + d[1] * b.hitT);
+    else selectFrom(b.hitTri);
+  } else clearSelection();
+}
+
+/* ======================= Camera controls + picking ======================= */
+function frame() {
+  const m = S.m; cam.target = [0, 0, m.ext[2] * 0.35]; cam.dist = Math.max(m.diag * 0.85, 5); cam.az = -0.9; cam.el = 0.65; requestDraw();
+}
+const ptrs = new Map(); let moved = 0, down = null;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey });
+  moved = 0; down = { x: e.clientX, y: e.clientY, n: ptrs.size };
+});
+canvas.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  if (ptrs.size === 1) {
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (p.b === 2 || p.sh || e.shiftKey) pan(dx, dy);
+    else { cam.az -= dx * 0.006; cam.el = Math.max(-1.4, Math.min(1.52, cam.el + dy * 0.006)); }
+  } else if (ptrs.size === 2) {
+    const others = [...ptrs.entries()].filter(([id]) => id !== e.pointerId)[0][1];
+    const d0 = Math.hypot(p.x - others.x, p.y - others.y), d1 = Math.hypot(e.clientX - others.x, e.clientY - others.y);
+    if (d0 > 0 && d1 > 0) cam.dist = Math.max(1, cam.dist * d0 / d1);
+    pan(dx / 2, dy / 2); moved += 10;
+  }
+  p.x = e.clientX; p.y = e.clientY; requestDraw();
+});
+function pan(dx, dy) {
+  const { r, u } = camBasis(), s = 2 * Math.tan(cam.fov / 2) * cam.dist / canvas.clientHeight;
+  for (let i = 0; i < 3; i++) cam.target[i] += (-r[i] * dx + u[i] * dy) * s;
+}
+function endPtr(e) {
+  const had = ptrs.has(e.pointerId); ptrs.delete(e.pointerId);
+  if (had && down && down.n === 1 && moved < 5 && e.type === 'pointerup' && e.button === 0 && S.m) pick(e.clientX, e.clientY);
+}
+canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(1, Math.min(S.m ? S.m.diag * 6 : 1e5, cam.dist * Math.exp(e.deltaY * 0.0012))); requestDraw(); }, { passive: false });
+
+/* ======================= Theoretical visibility limit (guidance only) =======================
+   Below the smallest visible angle, an element is treated as no longer discernible to an observer.
+   Best case: the selection is seen from the direction that shows its largest projected area, unobstructed.
+   The analysis itself uses the visibility distance, not this value. */
+function bestProjectedArea(sel) {
+  const m = S.m, BZ = 16, BA = 32, sg = m.sgn;
+  const area = new Float64Array(BZ * BA), vx = new Float64Array(BZ * BA), vy = new Float64Array(BZ * BA), vz = new Float64Array(BZ * BA);
+  for (let i = 0; i < sel.list.length; i++) {
+    const t = sel.list[i], a = m.TA[t], nx = m.TN[3 * t] * sg, ny = m.TN[3 * t + 1] * sg, nz = m.TN[3 * t + 2] * sg;
+    const bz = Math.min(BZ - 1, Math.floor((nz + 1) / 2 * BZ));
+    let az = Math.atan2(ny, nx); if (az < 0) az += 2 * Math.PI;
+    const b = bz * BA + Math.min(BA - 1, Math.floor(az / (2 * Math.PI) * BA));
+    area[b] += a; vx[b] += a * nx; vy[b] += a * ny; vz[b] += a * nz;
+  }
+  const bins = [];
+  for (let b = 0; b < BZ * BA; b++) { if (area[b] <= 0) continue; const l = Math.hypot(vx[b], vy[b], vz[b]) || 1; bins.push([area[b], vx[b] / l, vy[b] / l, vz[b] / l]); }
+  let best = 0; const D = 800, ga = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < D; i++) {
+    const z = 1 - (2 * i + 1) / D, r = Math.sqrt(1 - z * z), ph = i * ga, dx = r * Math.cos(ph), dy = r * Math.sin(ph);
+    let p = 0; for (const b of bins) { const c = b[1] * dx + b[2] * dy + b[3] * z; if (c > 0) p += b[0] * c; }
+    if (p > best) best = p;
+  }
+  return best;
+}
+function limitDistance(sel) {
+  const A = bestProjectedArea(sel), th = (+$('minAngle').value || 1) * Math.PI / 180, omega = 2 * Math.PI * (1 - Math.cos(th / 2));
+  return { A, d: Math.sqrt(A / omega) };
+}
+function updateLimitNote() {
+  const el = $('limitNote'), btn = $('useLimit'); if (!el) return;
+  if (!S.sel || !S.m) { el.textContent = 'Select a surface or building in the 3D view to see the farthest distance at which it can still be made out.'; btn.hidden = true; return; }
+  const { A, d } = limitDistance(S.sel), ang = +$('minAngle').value || 1;
+  const txt = d >= 10000 ? fmt(d / 1000, 0) + ' km' : (d >= 1000 ? fmt(d / 1000, 1) + ' km' : fmt(Math.round(d / 10) * 10 || Math.round(d)) + ' m');
+  el.textContent = `Theoretical visibility limit for this selection: about ${txt}. Best case: seen from its most favourable direction (${fmt(A)} m² apparent area), unobstructed, normal eyesight, with ${fmt(ang, 1)}° the smallest angle a person can make out. Guidance only: the analysis uses the visibility distance above.`;
+  S.limitD = d; btn.hidden = false; btn.textContent = `Use ${d > 2000 ? '2000' : fmt(Math.max(5, Math.round(d / 5) * 5))} m as visibility distance`;
+}
+
+/* ======================= Selection and inspection ======================= */
+const PICK_LABEL = { segment: 'Segment', facades: 'Facades', roofs: 'Roofs', element: 'Element', register: 'Register item' };
+function selectFrom(tri) {
+  const m = S.m, mode = S.pick; let list = [];
+  if (mode === 'segment') {
+    const o0 = m.par[tri], c0 = m.cstart[o0] * 3, cls0 = m.CLS[m.cstart[o0]];
+    const nx = m.TN[c0], ny = m.TN[c0 + 1], nz = m.TN[c0 + 2], seen = new Set([o0]), st = [o0], cosTol = Math.cos(8 * Math.PI / 180);
+    while (st.length) {
+      const t = st.pop();
+      for (let s = m.cstart[t]; s < m.cstart[t + 1]; s++) list.push(s);
+      neighbours(t, u => {
+        if (seen.has(u)) return;
+        const cu = m.cstart[u] * 3;
+        if (m.CLS[m.cstart[u]] !== cls0 || m.TN[cu] * nx + m.TN[cu + 1] * ny + m.TN[cu + 2] * nz < cosTol) return;
+        seen.add(u); st.push(u);
+      });
+    }
+  } else {
+    const e = m.eid[tri];
+    for (let t = 0; t < m.n; t++) {
+      if (m.eid[t] !== e) continue;
+      if (mode === 'element' || (mode === 'facades' && m.CLS[t] === 0) || (mode === 'roofs' && m.CLS[t] === 1)) list.push(t);
+    }
+    if (!list.length) { msg(mode === 'roofs' ? 'This element has no roof faces. Try another pick type.' : 'No facade faces in this element. Try another pick type.'); return; }
+  }
+  msg(''); setSelection(list, tri, mode);
+}
+function setSelection(list, seed, mode, regName) {
+  const m = S.m; let area = 0, fa = 0, ra = 0;
+  for (const t of list) { const a = m.TA[t]; area += a; if (m.CLS[t] === 0) fa += a; else if (m.CLS[t] === 1) ra += a; }
+  const e = m.eid[seed];
+  S.sel = { list: Int32Array.from(list), seed, mode, e, area, fa, ra, union: null, uq: false, name: regName || `${m.enames[e]} · ${PICK_LABEL[mode] || mode}` };
+  S.insp = null; updateLines();
+  renderSelection(); rebuildOverlay(); renderScores(); renderInsp();
+  if (S.field) queueUnion(S.sel, () => S.sel.list);
+}
+function clearSelection() {
+  S.sel = null; S.insp = null; msg('');
+  renderSelection(); rebuildOverlay(); updateLines(); renderScores(); renderInsp();
+}
+function inspectNear(x, y) {
+  const f = S.field, vp = S.vp;
+  if (!f || !vp) { msg('Compute the isovist field (step 3) before inspecting a viewpoint.'); return; }
+  let bi = -1, bd = Infinity;
+  for (let i = 0; i < vp.n; i++) { const d = (vp.P[3 * i] - x) ** 2 + (vp.P[3 * i + 1] - y) ** 2; if (d < bd) { bd = d; bi = i; } }
+  if (bi < 0 || Math.sqrt(bd) > Math.max(vp.spacing * 2, 5)) { msg('No observation point near there. Click on public ground.'); return; }
+  const ks = []; let area = 0, sd = 0;
+  scanVP(vp.P[3 * bi], vp.P[3 * bi + 1], vp.P[3 * bi + 2], f.G, (k, d) => { ks.push(k); area += f.G.TA[k]; sd += d; });
+  const K = Int32Array.from(ks), cells = new Int32Array(K.length);
+  for (let i = 0; i < K.length; i++) cells[i] = S.m.tList[K[i]];
+  S.sel = null; S.insp = { i: bi, ks: K, cells, area, meanD: ks.length ? sd / ks.length : 0 };
+  msg(''); renderSelection(); renderInsp(); rebuildOverlay(); updateLines(); renderScores();
+}
+
+/* ======================= Retrofit register ======================= */
+function addToRegister() {
+  if (!S.sel) { msg('Select a facade segment, roof or building first.'); return; }
+  const it = { id: ++S.regId, name: $('rName').value.trim() || S.sel.name, cells: S.sel.list.slice(), mode: S.sel.mode, e: S.sel.e, intervention: $('rInt').value, w: clamp(+$('rW').value || 0, 0, 1), union: null, uq: false };
+  S.register.push(it); $('rName').value = '';
+  renderRegister(true); rebuildOverlay(); if (S.field) queueUnion(it, () => it.cells);
+}
+function itemView(it) {
+  const M = metricsFor(it.cells), vs = M && !M.empty ? M[S.mode] : null;
+  return { M, vs, vis: vs == null ? null : vs * it.w };
+}
+
+/* ======================= Analysis area: polygon drawing ======================= */
+function screenOf(x, y, z) {
+  const M = viewProj(), X = M[0] * x + M[4] * y + M[8] * z + M[12], Y = M[1] * x + M[5] * y + M[9] * z + M[13], W = M[3] * x + M[7] * y + M[11] * z + M[15];
+  if (W <= 0) return null; const rc = canvas.getBoundingClientRect();
+  return [rc.left + (X / W * 0.5 + 0.5) * rc.width, rc.top + (1 - (Y / W * 0.5 + 0.5)) * rc.height];
+}
+function startDraw(sub) {
+  if (!S.m) return;
+  S.area.mode = 'polygon'; $('areaMode').value = 'polygon'; S.area.draw = { pts: [], sub: !!sub }; setPick('segment');
+  msg(sub ? 'Click on the 3D view to outline an area to exclude. Enter or double-click to finish, Backspace to undo a point, Esc to cancel.' : 'Click on the 3D view to outline the area. Enter, double-click or a click on the first point finishes. Backspace undoes a point, Esc cancels.');
+  rebuildPolys(); renderPolyUI(); renderVpInfo(); canvas.style.cursor = 'crosshair';
+}
+function addDrawPoint(x, y, cx, cy) {
+  const d = S.area.draw; if (!d) return;
+  if (d.pts.length >= 3) {
+    const f = d.pts[0], g = groundZ(f[0], f[1]), sp = screenOf(f[0], f[1], (g == null ? 0 : g) + 0.8);
+    if (sp && Math.hypot(sp[0] - cx, sp[1] - cy) < 14) { finishDraw(); return; }
+  }
+  d.pts.push([x, y]); rebuildPolys(); renderPolyUI();
+}
+function undoDrawPoint() { const d = S.area.draw; if (d && d.pts.length) { d.pts.pop(); rebuildPolys(); renderPolyUI(); } }
+function endDrawUI() { S.area.draw = null; canvas.style.cursor = ''; }
+function cancelDraw() { if (!S.area.draw) return; endDrawUI(); msg('Drawing cancelled.'); rebuildPolys(); renderPolyUI(); }
+function finishDraw() {
+  const d = S.area.draw; if (!d) return;
+  if (d.pts.length < 3) { msg('A polygon needs at least three points.'); return; }
+  const q = { pts: d.pts.map(p => p.slice()), sub: d.sub }; S.area.polys.push(q); endDrawUI(); msg('');
+  rebuildPolys(); renderPolyUI(); genViewpoints();
+}
+function removePoly(i) { S.area.polys.splice(i, 1); rebuildPolys(); renderPolyUI(); genViewpoints(); }
+function clearPolys() { S.area.polys = []; S.area.draw = null; canvas.style.cursor = ''; rebuildPolys(); renderPolyUI(); genViewpoints(); }
+function setAreaMode(mode) {
+  S.area.mode = mode; if (mode !== 'polygon' && S.area.draw) cancelDraw();
+  $('areaMode').value = mode; renderPolyUI(); rebuildPolys(); if (S.m) genViewpoints();
+}
+function topView() { if (!S.m) return; cam.el = 1.5; cam.az = 0; requestDraw(); }
+function renderPolyUI() {
+  const poly = S.area.mode === 'polygon', d = S.area.draw;
+  $('radiusBlock').hidden = poly; $('polyBlock').hidden = !poly;
+  $('drawAdd').disabled = $('drawSub').disabled = !!d; $('drawFinish').hidden = $('drawUndo').hidden = $('drawCancel').hidden = !d;
+  $('drawFinish').disabled = !d || d.pts.length < 3;
+  const L = $('polyList');
+  const rows = S.area.polys.map((q, i) => `<div class="xrow"><span><span class="chip" style="--c:${q.sub ? '#dc2626' : '#2563eb'}"></span>${q.sub ? 'Excluded' : 'Included'} polygon ${i + 1} <span class="muted small">· ${q.pts.length} points · ${fmt(polyArea(q.pts))} m²</span></span><button type="button" data-rm="${i}" aria-label="Remove polygon ${i + 1}">Remove</button><span></span></div>`);
+  if (d) rows.push(`<div class="small muted">Drawing ${d.sub ? 'an exclusion' : 'a polygon'}: ${d.pts.length} point${d.pts.length === 1 ? '' : 's'}</div>`);
+  L.innerHTML = rows.length ? rows.join('') : '<p class="hint">No polygons yet. Observation points are placed inside the included polygons and outside the excluded ones.</p>';
+  $('polyClear').hidden = !S.area.polys.length;
+}
+
+
+/* ======================= Renderers ======================= */
+function describeModel() {
+  const m = S.m;
+  $('modelInfo').innerHTML = `<b>${escapeHtml(S.name)}</b><br><span class="num">${fmt(m.on)} triangles · ${fmt(m.ne)} elements<br>${fmt(m.ext[0], 0)} × ${fmt(m.ext[1], 0)} m, ${fmt(m.ext[2], 0)} m tall<br>${fmt(m.n)} surface cells (max edge ${fmt(m.detail, 1)} m)</span>`
+    + (m.dropped ? `<br><span class="hint">Removed ${fmt(m.dropped)} degenerate faces.</span>` : '')
+    + `<br><span class="hint">Up axis: ${S.opts.up.toUpperCase()}${S.upAuto ? ' (detected: the smaller of the Y and Z extents)' : ''}. If the model looks tipped or upside down, change it under Model settings.</span>`;
+  $('hudInfo').textContent = fmt(m.n) + ' cells';
+}
+function renderClassInfo() {
+  const m = S.m; if (!m) return;
+  const cc = ['--m-facade', '--m-roof', '--m-terrain', '--m-under'];
+  $('classInfo').innerHTML = `<dl class="metrics">${[0, 1, 2, 3].map(c => `<dt><span class="chip" style="--c:var(${cc[c]})"></span>${CLS_NAMES[c]}</dt><dd>${fmt(m.clsArea[c])} m²</dd>`).join('')}<dt>Buildings with facades or roofs</dt><dd>${fmt(m.bld.length)}</dd></dl>`;
+}
+function renderSelection() {
+  updateLimitNote();
+  const el = $('selInfo'), s = S.sel, ins = S.insp;
+  el.classList.toggle('on', !!(s || ins));
+  if (s) el.innerHTML = `<b>${escapeHtml(s.name)}</b><br><span class="num">${fmt(s.area)} m² · facades ${fmt(s.fa)} · roofs ${fmt(s.ra)}</span>`;
+  else if (ins) el.innerHTML = `<b>Viewpoint ${fmt(ins.i + 1)}</b><br><span class="num">sees ${fmt(ins.area)} m² of facades and roofs</span>`;
+  else el.textContent = 'Nothing selected. Click a surface in the 3D view.';
+}
+function renderInsp() {
+  const i = S.insp;
+  $('inspInfo').innerHTML = i ? `<b>Viewpoint ${fmt(i.i + 1)} of ${fmt(S.vp.n)}</b><dl class="metrics" style="margin-top:6px"><dt>Visible surface cells</dt><dd>${fmt(i.ks.length)}</dd><dt>Visible area</dt><dd>${fmt(i.area)} m²</dd><dt>Mean viewing distance</dt><dd>${fmt(i.meanD, 1)} m</dd></dl>` : 'No viewpoint inspected.';
+}
+function renderVpInfo() {
+  const v = S.vp, el = $('vpInfo'); if (!el) return;
+  if (!v) { el.textContent = S.m ? 'No observation points yet.' : '–'; return; }
+  const adj = Math.abs(v.spacing - v.requested) > 0.01 ? `<br><span class="hint">Spacing raised from ${fmt(v.requested, 1)} to ${fmt(v.spacing, 1)} m to stay within the point limit.</span>` : '';
+  el.innerHTML = `<b>${fmt(v.n)} observation points</b><dl class="metrics" style="margin-top:6px"><dt>Spacing</dt><dd>${fmt(v.spacing, 1)} m</dd>${v.areaMode === 'polygon' ? `<dt>Analysis area</dt><dd>${v.polys.filter(q => !q.sub).length} polygon(s), ${fmt(v.polys.filter(q => !q.sub).reduce((a, q) => a + polyArea(q.pts), 0) - v.polys.filter(q => q.sub).reduce((a, q) => a + polyArea(q.pts), 0))} m²</dd>` : `<dt>Analysis radius</dt><dd>${fmt(v.radius)} m</dd>`}<dt>Public ground represented</dt><dd>≈ ${fmt(v.n * v.spacing * v.spacing)} m²</dd></dl>${adj}`;
+  if (v.areaMode !== 'polygon') $('focusInfo').textContent = S.focusSel ? `Analysis area centred at x ${fmt(v.cx, 0)} m, y ${fmt(v.cy, 0)} m.` : 'Analysis area is centred on the model.';
+}
+function renderFieldInfo() {
+  const el = $('fieldInfo'), f = S.field; if (!el) return;
+  if (!S.vp || !S.vp.n) { el.textContent = 'Generate observation points first (step 2).'; return; }
+  if (!f) { el.innerHTML = `${fmt(S.vp.n)} observation points and ${fmt(S.m.nT)} facade and roof cells are ready. Press the button to trace sight lines up to ${fmt(S.par.dist)} m.`; return; }
+  el.innerHTML = `<b>Isovist field computed</b><dl class="metrics" style="margin-top:6px"><dt>Observation points</dt><dd>${fmt(f.N)}</dd><dt>Scored surface cells</dt><dd>${fmt(f.nT)}</dd><dt>Visible point–cell relationships</dt><dd>${fmt(f.rel)}</dd><dt>Visibility distance</dt><dd>${fmt(f.D)} m</dd><dt>Computation time</dt><dd>${fmt(f.seconds, 1)} s</dd></dl>`;
+}
+function metricsHTML(M, union) {
+  if (!M) return '<p class="hint">Compute the isovist field to score this element.</p>';
+  if (M.empty) return '<p class="hint">This selection has no facade or roof cells, so it carries no score.</p>';
+  const N = S.field.N, row = (k, label) => `<dt${S.mode === k ? ' style="color:var(--fg);font-weight:600"' : ''}>${label}</dt><dd${S.mode === k ? ' style="font-weight:600"' : ''}>${sc3(M[k])}</dd>`;
+  return `<dl class="metrics">
+    <dt>Viewpoints that see it</dt><dd>${union == null ? 'counting…' : `${fmt(union)} of ${fmt(N)} (${pct(union / N)})`}</dd>
+    <dt>Visible share of its area</dt><dd>${pct(M.visShare)}</dd>
+    <dt>Mean viewpoints per cell</dt><dd>${fmt(M.meanCount, 1)} (${pct(M.meanPct)})</dd>
+    <dt>Mean viewing distance</dt><dd>${fmt(M.meanDist, 1)} m</dd>
+    <dt>Maximum viewing distance</dt><dd>${fmt(M.maxDist, 1)} m</dd>
+    ${row('binary', 'Binary score')}${row('angle', 'Angle-weighted score')}${row('distance', 'Distance-weighted score')}${row('combined', 'Combined score')}
+  </dl>`;
+}
+function renderScores() {
+  const f = S.field, sm = $('selMetrics'), bl = $('bldList'); if (!sm) return;
+  if (!f) { sm.innerHTML = '<p class="hint">Compute the isovist field (step 3) to see scores.</p>'; bl.innerHTML = '<p class="hint">Compute the isovist field to rank buildings.</p>'; return; }
+  if (S.sel) sm.innerHTML = `<p class="small"><b>${escapeHtml(S.sel.name)}</b> · ${fmt(S.sel.area)} m²</p>` + metricsHTML(metricsFor(S.sel.list), S.sel.union);
+  else sm.innerHTML = '<p class="hint">Select a facade segment, roof or building in the 3D view.</p>';
+  const st = buildingStats().slice(0, 8), mx = Math.max(1e-9, ...st.map(r => r.mAll ? r.mAll[S.mode] : 0));
+  bl.innerHTML = st.length ? `<div class="bars">${st.map(r => { const v = r.mAll ? r.mAll[S.mode] : 0, F = r.mFac && !r.mFac.empty ? sc3(r.mFac[S.mode]) : '–', R = r.mRoof && !r.mRoof.empty ? sc3(r.mRoof[S.mode]) : '–';
+    return `<div class="bar cls" data-bi="${r.bi}" style="cursor:pointer" title="Select this building"><span class="n">${escapeHtml(r.name)}</span><span class="v">${sc3(v)} · F ${F} · R ${R}</span><span class="t"><i style="width:${(v / mx) * 100}%"></i></span></div>`; }).join('')}</div><p class="hint">${MODE_NAMES[S.mode]} score of the whole building. F = facades, R = roofs.</p>` : '<p class="hint">No buildings are classified.</p>';
+}
+function updateLegend() {
+  const el = $('legend'), f = S.field;
+  if (!f || !f.sc) { el.classList.remove('on'); return; }
+  const mx = scaleMax(), a = f.sc[S.mode], m = S.m, b1 = mx / 3, b2 = 2 * mx / 3, ar = [0, 0, 0, 0]; let tot = 0;
+  for (let k = 0; k < f.nT; k++) { const A = m.TA[m.tList[k]], s = a[k]; tot += A; ar[s <= 0 ? 0 : (s <= b1 ? 1 : (s <= b2 ? 2 : 3))] += A; }
+  const sw = c => `<span class="chip" style="--c:${c}"></span>`, rgb = v => { const c = rampRGB(v); return `rgb(${c[0]},${c[1]},${c[2]})`; }, share = v => pct(tot ? v / tot : 0);
+  const plus = S.scale === 'abs1' ? '' : '+';
+  el.innerHTML = `<div class="t">${MODE_NAMES[S.mode]} score <span class="muted" style="font-weight:400">(share of ${fmt(f.N)} viewpoints)</span></div>
+    <div class="bar"></div><div class="ticks"><span>0</span><span>${sc3(mx / 2)}</span><span>${sc3(mx)}${plus}</span></div>
+    <div class="cl">
+      <span>${sw(rgb(0.08))}Low</span><span class="v">0 – ${sc3(b1)}</span><span class="v">${share(ar[1])}</span><span></span>
+      <span>${sw(rgb(0.5))}Medium</span><span class="v">${sc3(b1)} – ${sc3(b2)}</span><span class="v">${share(ar[2])}</span><span></span>
+      <span>${sw(rgb(0.95))}High</span><span class="v">${sc3(b2)}${plus === '+' ? ' and above' : ' – ' + sc3(mx)}</span><span class="v">${share(ar[3])}</span><span></span>
+      <span>${sw('var(--m-facade)')}Not seen</span><span class="v">0</span><span class="v">${share(ar[0])}</span><span></span>
+    </div><div class="muted" style="margin-top:4px">Percentages are shares of facade and roof area.</div>`;
+  el.classList.add('on');
+}
+function regCardHTML(it) {
+  const opts = Object.keys(INTERV).map(k => `<option${k === it.intervention ? ' selected' : ''}>${k}</option>`).join('');
+  return `<div class="reg" data-id="${it.id}">
+    <div class="top"><button type="button" class="nm" data-act="sel" title="Select this element">${escapeHtml(it.name)}</button><button type="button" class="x" data-act="del" aria-label="Remove ${escapeHtml(it.name)}">✕</button></div>
+    <div class="ctl"><select data-act="int" aria-label="Intervention">${opts}</select><input type="number" data-act="w" min="0" max="1" step="0.05" value="${it.w}" aria-label="Significance weight"></div>
+    <div class="small muted" data-f="un"></div>
+    <div class="vis"><span class="small muted" data-f="vs"></span><b data-f="vis">–</b></div>
+    <div class="bar vis"><span class="t"><i data-f="bar" style="width:0"></i></span></div></div>`;
+}
+function updateRegValues() {
+  const L = $('regList'), rows = S.register.map(it => ({ it, v: itemView(it) })), mx = Math.max(1e-9, ...rows.map(r => r.v.vis || 0));
+  const rank = [...rows].filter(r => r.v.vis != null).sort((a, b) => b.v.vis - a.v.vis);
+  for (const r of rows) {
+    const card = L.querySelector(`[data-id="${r.it.id}"]`); if (!card) continue;
+    const q = f => card.querySelector(`[data-f="${f}"]`);
+    q('un').textContent = `${fmt(r.v.M ? r.v.M.area : 0)} m² · ` + (S.field ? (r.it.union == null ? 'counting viewpoints…' : `seen from ${fmt(r.it.union)} of ${fmt(S.field.N)} viewpoints (${pct(r.it.union / S.field.N)})`) : 'compute the field to score');
+    q('vs').textContent = r.v.vs == null ? 'Visibility score –' : `${MODE_NAMES[S.mode]} score ${sc3(r.v.vs)} × W ${fmt(r.it.w, 2)}`;
+    q('vis').textContent = r.v.vis == null ? '–' : sc3(r.v.vis) + (rank.length > 1 ? `  #${rank.indexOf(r) + 1}` : '');
+    q('bar').style.width = r.v.vis == null ? '0' : (r.v.vis / mx * 100) + '%';
+  }
+}
+function renderRegister(force) {
+  const body = $('retroBody'); if (!body) return;
+  body.hidden = !S.retro; if (!S.retro) return;
+  const L = $('regList');
+  if (!force && L.contains(document.activeElement) && L.querySelectorAll('.reg').length === S.register.length) { updateRegValues(); return; }
+  L.innerHTML = S.register.length ? S.register.map(regCardHTML).join('') : '<p class="hint">No elements yet. Select a facade segment, roofs or a building, choose an intervention and weight, then add it.</p>';
+  $('intLegend').innerHTML = Object.keys(INTERV).map(k => `<span style="--c:rgb(${INTERV[k].join(',')})">${k}</span>`).join('');
+  updateRegValues();
+}
+
+/* ======================= Exports ======================= */
+const csvEsc = c => { c = c == null ? '' : String(c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; };
+const csvRows = rows => rows.map(r => r.map(csvEsc).join(',')).join('\n');
+const f3 = v => (v == null || !Number.isFinite(v)) ? '' : (+v).toFixed(4);
+const f1 = v => (v == null || !Number.isFinite(v)) ? '' : (+v).toFixed(1);
+function needField() { if (!S.field) { msg('Compute the isovist field (step 3) first.'); return false; } return true; }
+function metricCols(M, un) {
+  const N = S.field.N;
+  return M && !M.empty ? [f1(M.area), f3(M.visShare), un == null ? '' : un, un == null ? '' : f3(un / N), f1(M.meanCount), f3(M.meanPct), f1(M.meanDist), f1(M.maxDist), f3(M.binary), f3(M.angle), f3(M.distance), f3(M.combined)] : ['0', '', '', '', '', '', '', '', '', '', '', ''];
+}
+const METRIC_HEAD = ['area_m2', 'visible_area_share', 'viewpoints_seeing', 'viewpoints_seeing_pct_of_total', 'mean_viewpoints_per_cell', 'mean_viewpoints_per_cell_pct', 'mean_viewing_distance_m', 'max_viewing_distance_m', 'score_binary', 'score_angle', 'score_distance', 'score_combined'];
+async function csvBuildings() {
+  if (!needField()) return null; await allUnions();
+  const rows = [['building', 'part', ...METRIC_HEAD, 'viewpoints_total']];
+  for (const b of S.m.bld) for (const [nm, cells, o] of [['all', b.all, b.uAll], ['facades', b.fac, b.uFac], ['roofs', b.roof, b.uRoof]]) {
+    if (!cells.length) continue; rows.push([b.name, nm, ...metricCols(metricsFor(cells), o.union), S.field.N]);
+  }
+  return csvRows(rows);
+}
+async function csvRegister() {
+  if (!needField()) return null;
+  const rows = [['name', 'intervention', 'significance_weight', ...METRIC_HEAD, 'viewpoints_total', 'score_definition', 'visibility_score', 'visual_impact_score']];
+  for (const it of S.register) { const v = itemView(it); rows.push([it.name, it.intervention, it.w, ...metricCols(v.M, it.union), S.field.N, S.mode, f3(v.vs), f3(v.vis)]); }
+  return csvRows(rows);
+}
+function cellRecord(k) {
+  const m = S.m, f = S.field, t = m.tList[k], o = t * 9, P = m.P, sg = m.sgn, sc = f.sc, c = f.cnt[k];
+  return { id: t, building: m.enames[m.eid[t]], cls: CLS_NAMES[m.CLS[t]], area: m.TA[t], x: (P[o] + P[o + 3] + P[o + 6]) / 3, y: (P[o + 1] + P[o + 4] + P[o + 7]) / 3, z: (P[o + 2] + P[o + 5] + P[o + 8]) / 3,
+    nx: m.TN[3 * t] * sg, ny: m.TN[3 * t + 1] * sg, nz: m.TN[3 * t + 2] * sg, viewpoints: c, pct: c / f.N, meanD: c ? f.sumD[k] / c : null, minD: c ? f.minD[k] : null, maxD: c ? f.maxD[k] : null,
+    binary: sc.binary[k], angle: sc.angle[k], distance: sc.distance[k], combined: sc.combined[k] };
+}
+async function csvSurfaces() {
+  if (!needField()) return null;
+  const rows = [['cell_id', 'building', 'class', 'area_m2', 'x_m', 'y_m', 'z_m', 'nx', 'ny', 'nz', 'viewpoints_seeing', 'viewpoints_seeing_pct', 'mean_distance_m', 'min_distance_m', 'max_distance_m', 'score_binary', 'score_angle', 'score_distance', 'score_combined']];
+  for (let k = 0; k < S.field.nT; k++) { const r = cellRecord(k); rows.push([r.id, r.building, r.cls, f3(r.area), f3(r.x), f3(r.y), f3(r.z), f3(r.nx), f3(r.ny), f3(r.nz), r.viewpoints, f3(r.pct), f1(r.meanD), f1(r.minD), f1(r.maxD), f3(r.binary), f3(r.angle), f3(r.distance), f3(r.combined)]); }
+  return csvRows(rows);
+}
+async function jsonReport() {
+  if (!needField()) return null; await allUnions();
+  const m = S.m, f = S.field, N = f.N, mm = M => M && !M.empty ? { area_m2: M.area, visible_area_share: M.visShare, mean_viewpoints_per_cell: M.meanCount, mean_viewing_distance_m: M.meanDist, max_viewing_distance_m: M.maxDist, scores: { binary: M.binary, angle: M.angle, distance: M.distance, combined: M.combined } } : null;
+  const rep = {
+    tool: { name: 'HeriTACE Visibility Tool', version: VERSION, generated: new Date().toISOString(), note: 'Proof of concept implementing the Task 5.3.1 brief. Parameter choices to be verified against Deliverable D5.6.' },
+    model: { name: S.name, origin_m_after_axis_conversion: m.origin, up_axis: S.opts.up, unit: S.opts.unit, triangles: m.on, cells: m.n, extent_m: m.ext, class_area_m2: Object.fromEntries(CLS_NAMES.map((n, i) => [n, m.clsArea[i]])), buildings: m.bld.length },
+    parameters: { point_spacing_m: S.vp.spacing, point_spacing_requested_m: S.vp.requested, analysis_area: S.vp.areaMode === 'polygon' ? { type: 'polygons', polygons: S.vp.polys.map(q => ({ role: q.sub ? 'exclude' : 'include', area_m2: polyArea(q.pts), vertices_xy_m: q.pts.map(a => [+a[0].toFixed(3), +a[1].toFixed(3)]) })), note: 'Model coordinates in metres. Add model.origin_m_after_axis_conversion to get source-file coordinates in metres; for Y-up files the converted y equals minus the file z.' } : { type: 'circle', radius_m: S.vp.radius, centre_xy_m: [S.vp.cx, S.vp.cy] }, eye_height_m: S.vp.eye, visibility_distance_m: f.D, distance_weight: S.par.wfun, half_visibility_distance_m: S.par.d0, active_score: S.mode },
+    score_definitions: { binary: '|V(c)| / N', angle: 'sum(cos theta_i) / N', distance: 'sum(w(d_i)) / N', combined: 'sum(cos theta_i * w(d_i)) / N', note: 'V(c) = viewpoints seeing cell c, N = observation points, theta = angle between sight line and surface normal' },
+    viewpoints: { count: N, visible_relationships: f.rel },
+    buildings: m.bld.map(b => { const part = (cells, o) => { const M = metricsFor(cells), r = mm(M); if (r) { r.viewpoints_seeing = o.union; r.viewpoints_seeing_pct = o.union == null ? null : o.union / N; } return r; }; return { name: b.name, all: part(b.all, b.uAll), facades: b.fac.length ? part(b.fac, b.uFac) : null, roofs: b.roof.length ? part(b.roof, b.uRoof) : null }; }),
+    retrofit_register: S.register.map(it => { const v = itemView(it); return { name: it.name, intervention: it.intervention, significance_weight: it.w, metrics: mm(v.M), viewpoints_seeing: it.union, viewpoints_seeing_pct: it.union == null ? null : it.union / N, visibility_score: v.vs, visual_impact_score: v.vis }; }),
+  };
+  if ($('jsonCells').checked) rep.surfaces = Array.from({ length: f.nT }, (_, k) => { const r = cellRecord(k); return { cell_id: r.id, building: r.building, class: r.cls, area_m2: r.area, centre_m: [r.x, r.y, r.z], normal: [r.nx, r.ny, r.nz], viewpoints_seeing: r.viewpoints, viewpoints_seeing_pct: r.pct, mean_distance_m: r.meanD, max_distance_m: r.maxD, scores: { binary: r.binary, angle: r.angle, distance: r.distance, combined: r.combined } }; });
+  return JSON.stringify(rep, null, 1);
+}
+async function pngMap() {
+  if (!needField()) return null;
+  draw();
+  const w = canvas.width, h = canvas.height, c2 = document.createElement('canvas'); c2.width = w; c2.height = h;
+  const x = c2.getContext('2d'); x.drawImage(canvas, 0, 0);
+  const mx = scaleMax(), s = Math.max(1, w / 900), bw = 260 * s, bx = 14 * s, by = h - 74 * s;
+  const cs = getComputedStyle(document.documentElement), pnl = cs.getPropertyValue('--panel').trim() || '#fff', fg = cs.getPropertyValue('--fg').trim() || '#000';
+  x.fillStyle = pnl; x.globalAlpha = 0.92; x.fillRect(bx - 8 * s, by - 30 * s, bw + 16 * s, 70 * s); x.globalAlpha = 1;
+  x.fillStyle = fg; x.font = `600 ${12 * s}px sans-serif`; x.fillText(`${MODE_NAMES[S.mode]} score · ${S.name}`, bx, by - 14 * s, bw);
+  const gr = x.createLinearGradient(bx, 0, bx + bw, 0); for (const [p, c] of RAMP) gr.addColorStop(p, `rgb(${c.join(',')})`);
+  x.fillStyle = gr; x.fillRect(bx, by - 6 * s, bw, 10 * s);
+  x.fillStyle = fg; x.font = `${11 * s}px monospace`; x.fillText('0', bx, by + 20 * s); x.textAlign = 'center'; x.fillText(sc3(mx / 2), bx + bw / 2, by + 20 * s); x.textAlign = 'right'; x.fillText(sc3(mx) + (S.scale === 'abs1' ? '' : '+'), bx + bw, by + 20 * s);
+  return new Promise(res => c2.toBlob(b => res(b), 'image/png'));
+}
+async function plyMesh() {
+  if (!needField()) return null;
+  const m = S.m, f = S.field, act = f.sc[S.mode], L = ['ply', 'format ascii 1.0', `comment HeriTACE visibility map, ${MODE_NAMES[S.mode]} score, metres relative to model origin`, `element vertex ${m.n * 3}`, 'property float x', 'property float y', 'property float z', 'property uchar red', 'property uchar green', 'property uchar blue', 'property float score', `element face ${m.n}`, 'property list uchar int vertex_indices', 'end_header'];
+  for (let t = 0; t < m.n; t++) { const o = t * 9, k = m.tIdx[t], s = k >= 0 ? act[k] : 0; for (let j = 0; j < 3; j++) L.push(`${m.P[o + 3 * j].toFixed(3)} ${m.P[o + 3 * j + 1].toFixed(3)} ${m.P[o + 3 * j + 2].toFixed(3)} ${m.col[o + 3 * j]} ${m.col[o + 3 * j + 1]} ${m.col[o + 3 * j + 2]} ${s.toFixed(5)}`); }
+  for (let t = 0; t < m.n; t++) L.push(`3 ${3 * t} ${3 * t + 1} ${3 * t + 2}`);
+  return L.join('\n');
+}
+const EXPORTS = [
+  { label: 'Building and element scores', file: 'heritrace_building_scores.csv', mime: 'text/csv', f: csvBuildings, copy: true },
+  { label: 'Retrofit register', file: 'heritrace_retrofit_register.csv', mime: 'text/csv', f: csvRegister, copy: true },
+  { label: 'Per-surface scores', file: 'heritrace_surface_scores.csv', mime: 'text/csv', f: csvSurfaces, copy: true },
+  { label: 'Full report (JSON)', file: 'heritrace_report.json', mime: 'application/json', f: jsonReport, copy: true },
+  { label: 'Visibility map (PNG)', file: 'heritrace_visibility_map.png', mime: 'image/png', f: pngMap },
+  { label: 'Coloured mesh (PLY)', file: 'heritrace_visibility_mesh.ply', mime: 'text/plain', f: plyMesh },
+];
+function renderExports() {
+  $('exports').innerHTML = EXPORTS.map((x, i) => `<div class="xrow"><span>${x.label}</span><button type="button" data-x="${i}" data-a="dl">Download</button>${x.copy ? `<button type="button" data-x="${i}" data-a="cp">Copy</button>` : '<span></span>'}</div>`).join('');
+}
+async function runExport(i, action) {
+  const x = EXPORTS[i];
+  try {
+    const data = await x.f(); if (data == null) return;
+    if (action === 'cp') {
+      try { await navigator.clipboard.writeText(data); msg(`${x.label} copied to the clipboard.`); }
+      catch (_) { const ta = $('csv'); ta.hidden = false; ta.value = data; ta.select(); msg('Clipboard is blocked here. The text is selected below; copy it manually.'); }
+      return;
+    }
+    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: x.mime }));
+    const a = document.createElement('a'); a.href = url; a.download = x.file; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    msg(`${x.file} saved.`);
+  } catch (err) { unbusy(); msg('Export failed: ' + err.message); console.error(err); }
+}
+
+/* ======================= Loading ======================= */
+function setDefaults() {
+  const m = S.m, d = m.diag, p = S.par;
+  p.radius = Math.max(20, Math.ceil(d / 2 / 10) * 10); p.dist = clamp(Math.round(d / 4 / 10) * 10, 30, 300); p.spacing = Math.max(1, Math.round(d / 50)); p.d0 = Math.max(5, Math.round(p.dist / 2.5 / 5) * 5);
+  S.focus = [0, 0]; S.focusSel = false;
+  $('vpRadius').value = p.radius; $('vpDist').value = p.dist; $('vpSpacing').value = p.spacing; $('d0').value = p.d0;
+}
+async function installModel(first) {
+  try {
+    await buildModel(S.parsed, S.opts);
+    S.sel = null; S.insp = null; S.field = null; S.vp = null; S.register = []; S.area.polys = []; S.area.draw = null; S.area.mode = 'radius'; $('areaMode').value = 'radius'; renderPolyUI(); rebuildPolys(); S.vpId++; S.fieldId++;
+    uploadModel(); autoClassify(); readTheme();
+    if (first) setDefaults();
+    refreshTargets(); describeModel(); renderClassInfo(); renderSelection(); renderInsp(); renderRegister(true);
+    lineN = 0; ipN = 0; rebuildOverlay(); repaint();
+    if (first) frame();
+    unbusy(); await genViewpoints();
+  } catch (err) { unbusy(); msg('Could not build the model: ' + err.message); console.error(err); }
+}
+function reclassifyAll() { S.opts.groundTol = Math.max(0, +$('groundTol').value || 0); autoClassify(); S.sel = null; S.insp = null; refreshTargets(); renderClassInfo(); renderSelection(); rebuildOverlay(); repaint(); genViewpoints(); }
+async function loadBuffer(buf, name, isDemo) {
+  try {
+    busy('Reading file…', 0); await tick();
+    const parsed = await parseAny(buf, isDemo ? 'demo.obj' : name, f => busy('Reading file…', f));
+    if (!parsed.f.length) throw new Error('No faces found. Does the file contain mesh geometry?');
+    let mn = [1e300, 1e300, 1e300], mx = [-1e300, -1e300, -1e300];
+    for (let i = 0; i < parsed.v.length; i += 3) for (let j = 0; j < 3; j++) { const v = parsed.v[i + j]; if (v < mn[j]) mn[j] = v; if (v > mx[j]) mx[j] = v; }
+    const rawDiag = Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]);
+    // the vertical axis is the one with the smaller extent in terrain and city models: Y for most Rhino/Blender/SketchUp OBJ exports, Z for CAD
+    const eyR = mx[1] - mn[1], ezR = mx[2] - mn[2], autoUp = eyR < ezR ? 'y' : 'z';
+    S.parsed = parsed; S.name = name; S.opts.up = autoUp; S.upAuto = true;
+    S.opts.unit = isDemo ? 'm' : (parsed.unit && UNIT[parsed.unit] ? parsed.unit : (rawDiag > 20000 ? 'mm' : 'm'));
+    S.opts.elems = parsed.groups.length >= 6 ? 'objects' : 'pieces'; S.opts.flip = false;
+    $('up').value = S.opts.up; $('unit').value = S.opts.unit; $('elems').value = S.opts.elems; $('flip').checked = false;
+    msg(''); await installModel(true);
+    if (isDemo) await computeField();
+  } catch (err) { unbusy(); msg(err.message); console.error(err); }
+}
+async function loadFile(file) {
+  if (!file) return;
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (!['obj', 'stl', 'ply', 'dxf'].includes(ext)) { msg(FORMAT_HELP[ext] || 'Unsupported file type .' + ext + '. Use OBJ, STL, PLY or DXF.'); return; }
+  msg(''); const buf = await file.arrayBuffer(); await loadBuffer(buf, file.name, false);
+}
+
+function demoOBJ() {
+  const rnd = mulberry(7), L = ['# demo neighbourhood, metres, Z up'];
+  let vc = 0;
+  const addObj = (name, verts, faces, reverse) => {
+    L.push('o ' + name);
+    for (const v of verts) L.push('v ' + v[0].toFixed(3) + ' ' + v[1].toFixed(3) + ' ' + v[2].toFixed(3));
+    for (const f of faces) { const q = reverse ? f.slice().reverse() : f; L.push('f ' + q.map(i => i + 1 + vc).join(' ')); }
+    vc += verts.length;
+  };
+  addObj('Ground', [[-190, -160, 0], [190, -160, 0], [190, 160, 0], [-190, 160, 0]], [[0, 1, 2, 3]], false);
+  let k = 0;
+  for (let bx = 0; bx < 5; bx++) for (let by = 0; by < 4; by++) {
+    const ox = -150 + bx * 70, oy = -120 + by * 64;
+    for (let lx = 0; lx < 2; lx++) for (let ly = 0; ly < 2; ly++) {
+      if (rnd() < 0.16) continue;
+      const x0 = ox + lx * 27 + 2 + rnd() * 3, x1 = ox + lx * 27 + 25 - rnd() * 3, y0 = oy + ly * 24 + 2 + rnd() * 3, y1 = oy + ly * 24 + 22 - rnd() * 3;
+      const tower = rnd() < 0.1, gabled = !tower && rnd() < 0.45;
+      const h = tower ? 34 + rnd() * 14 : (gabled ? 8 + rnd() * 5 : 10 + rnd() * 16);
+      const V = [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0], [x0, y0, h], [x1, y0, h], [x1, y1, h], [x0, y1, h]];
+      const Fc = [[0, 3, 2, 1], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+      if (gabled) {
+        const ym = (y0 + y1) / 2, rh = 3 + rnd() * 2;
+        V.push([x0, ym, h + rh], [x1, ym, h + rh]);
+        Fc.push([4, 5, 9, 8], [6, 7, 8, 9], [7, 4, 8], [5, 6, 9]);
+      } else Fc.push([4, 5, 6, 7]);
+      addObj('Building_' + (++k), V, Fc, rnd() < 0.25);
+    }
+  }
+  return L.join('\n');
+}
+
+/* ======================= UI wiring ======================= */
+$('openBtn').onclick = () => $('file').click();
+$('file').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
+$('demoBtn').onclick = () => { const t = new TextEncoder().encode(demoOBJ()); loadBuffer(t.buffer, 'Demo neighbourhood (generated)', true); };
+busyCancel.onclick = () => { S.cancel = true; };
+let dragDepth = 0;
+window.addEventListener('dragenter', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { dragDepth++; $('drop').classList.add('on'); e.preventDefault(); } });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('drop').classList.remove('on'); });
+window.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; $('drop').classList.remove('on'); const f = e.dataTransfer?.files?.[0]; if (f) loadFile(f); });
+
+function showStep(n) {
+  for (const b of $('steps').children) b.setAttribute('aria-selected', b.dataset.step === String(n) ? 'true' : 'false');
+  for (let i = 1; i <= 6; i++) $('st' + i).hidden = i !== n;
+}
+$('steps').addEventListener('click', e => { const b = e.target.closest('button[data-step]'); if (b) showStep(+b.dataset.step); });
+function setPick(p) { S.pick = p; for (const x of $('picks').children) x.setAttribute('aria-pressed', x.dataset.pick === p ? 'true' : 'false'); if (p === 'viewpoint') showStep(3); }
+$('picks').addEventListener('click', e => { const b = e.target.closest('button[data-pick]'); if (b) setPick(b.dataset.pick); });
+
+function setMode(k) {
+  S.mode = k; $('scoreMode').value = k;
+  for (const x of $('modes').children) x.setAttribute('aria-pressed', x.dataset.mode === k ? 'true' : 'false');
+  if (S.field) { S.field.bs = null; if (S.m) S.m.vsKey = null; }
+  updateLegend(); repaint(); renderScores(); renderRegister();
+}
+$('modes').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode); });
+$('scoreMode').addEventListener('change', () => setMode($('scoreMode').value));
+function refreshWeights() { if (S.field) { rescore(); updateLegend(); repaint(); renderScores(); renderRegister(); } }
+$('wfun').addEventListener('change', () => { S.par.wfun = $('wfun').value; refreshWeights(); });
+$('d0').addEventListener('input', () => { const v = +$('d0').value; if (v > 0) { S.par.d0 = v; refreshWeights(); } });
+$('scale').addEventListener('change', () => { S.scale = $('scale').value; updateLegend(); repaint(); });
+$('smooth').addEventListener('change', repaint);
+$('showVp').addEventListener('change', requestDraw);
+$('showInterv').addEventListener('change', rebuildOverlay);
+
+// observation-point and distance parameters
+const numPar = (id, key, after) => $(id).addEventListener('change', () => { const v = +$(id).value; if (!(v > 0)) { $(id).value = S.par[key]; return; } S.par[key] = v; after(); });
+for (const [id, key] of [['vpSpacing', 'spacing'], ['vpRadius', 'radius'], ['vpEye', 'eye'], ['vpMax', 'maxVp']]) numPar(id, key, () => { if (S.m) genViewpoints(); });
+numPar('vpDist', 'dist', () => { if (S.field) invalidateField(); else renderFieldInfo(); });
+$('minAngle').addEventListener('input', updateLimitNote);
+$('useLimit').onclick = () => {
+  if (!(S.limitD > 0)) return; const v = clamp(Math.round(S.limitD / 5) * 5 || 5, 5, 2000);
+  $('vpDist').value = v; S.par.dist = v; if (S.field) invalidateField(); else renderFieldInfo();
+  msg(`Visibility distance set to ${fmt(v)} m. Recompute the isovist field in step 3.`);
+};
+$('vpBtn').onclick = () => genViewpoints();
+$('fieldBtn').onclick = async () => { if (!S.vp && S.m) await genViewpoints(); await computeField(); };
+$('focusSel').onclick = () => {
+  if (!S.sel || !S.m) { msg('Select a building or surface first.'); return; }
+  let x = 0, y = 0; for (const t of S.sel.list) { const o = t * 9; x += (S.m.P[o] + S.m.P[o + 3] + S.m.P[o + 6]) / 3; y += (S.m.P[o + 1] + S.m.P[o + 4] + S.m.P[o + 7]) / 3; }
+  S.focus = [x / S.sel.list.length, y / S.sel.list.length]; S.focusSel = true; genViewpoints();
+};
+$('focusReset').onclick = () => { S.focus = [0, 0]; S.focusSel = false; if (S.m) genViewpoints(); };
+
+// model settings and classification
+for (const id of ['up', 'unit', 'detail']) $(id).addEventListener('change', async () => { if (id === 'up') S.upAuto = false; S.opts.up = $('up').value; S.opts.unit = $('unit').value; S.opts.detail = +$('detail').value; if (S.parsed) await installModel(true); });
+$('elems').addEventListener('change', () => { S.opts.elems = $('elems').value; if (S.m) { buildElements(); reclassifyAll(); } });
+$('groundTol').addEventListener('change', () => { if (S.m) reclassifyAll(); });
+$('flip').addEventListener('change', () => {
+  S.opts.flip = $('flip').checked;
+  if (S.m) { setNormals(S.opts.flip); gl.bindBuffer(gl.ARRAY_BUFFER, bufNor); gl.bufferData(gl.ARRAY_BUFFER, S.m.nor, gl.STATIC_DRAW); reclassifyAll(); }
+});
+$('reAuto').onclick = () => { if (S.m) reclassifyAll(); };
+$('reReset').onclick = () => { if (S.m) { S.m.CLS.set(S.m.CLSauto); afterClassChange(); msg('Manual edits undone.'); } };
+for (const b of document.querySelectorAll('button[data-cls]')) b.onclick = () => reclassSelection(+b.dataset.cls);
+
+// results interaction
+$('bldList').addEventListener('click', e => {
+  const r = e.target.closest('[data-bi]'); if (!r || !S.m) return;
+  const b = S.m.bld[+r.dataset.bi]; S.pick !== 'element' && setPick('element'); msg(''); setSelection(Array.from(b.all), b.all[0], 'element');
+});
+
+// retrofit mode
+$('retroOn').addEventListener('change', () => { S.retro = $('retroOn').checked; renderRegister(true); rebuildOverlay(); });
+$('rSig').addEventListener('change', () => { if ($('rSig').value !== 'c') $('rW').value = $('rSig').value; });
+$('rW').addEventListener('input', () => { const v = String(+$('rW').value); $('rSig').value = ['0.25', '0.5', '0.75', '1'].includes(v) ? v : 'c'; });
+$('rAdd').onclick = addToRegister;
+$('regList').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return; const card = b.closest('.reg'), it = S.register.find(x => x.id === +card.dataset.id); if (!it) return;
+  if (b.dataset.act === 'del') { S.register = S.register.filter(x => x !== it); renderRegister(true); rebuildOverlay(); }
+  else if (b.dataset.act === 'sel') { setSelection(Array.from(it.cells), it.cells[0], 'register', it.name); }
+});
+$('regList').addEventListener('input', e => { const t = e.target; if (t.dataset.act !== 'w') return; const it = S.register.find(x => x.id === +t.closest('.reg').dataset.id); if (it) { it.w = clamp(+t.value || 0, 0, 1); updateRegValues(); } });
+$('regList').addEventListener('change', e => { const t = e.target; if (t.dataset.act !== 'int') return; const it = S.register.find(x => x.id === +t.closest('.reg').dataset.id); if (it) { it.intervention = t.value; rebuildOverlay(); } });
+
+// exports and methodology
+$('exports').addEventListener('click', e => { const b = e.target.closest('button[data-x]'); if (b) runExport(+b.dataset.x, b.dataset.a); });
+$('methBtn').onclick = () => { $('meth').classList.add('on'); $('methClose').focus(); };
+$('methClose').onclick = () => $('meth').classList.remove('on');
+window.addEventListener('keydown', e => {
+  const tag = (e.target && e.target.tagName) || '', typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+  if (S.area.draw && !typing) {
+    if (e.key === 'Enter') { e.preventDefault(); finishDraw(); return; }
+    if (e.key === 'Backspace') { e.preventDefault(); undoDrawPoint(); return; }
+    if (e.key === 'Escape') { cancelDraw(); return; }
+  }
+  if (e.key !== 'Escape') return; if ($('meth').classList.contains('on')) $('meth').classList.remove('on'); else clearSelection();
+});
+canvas.addEventListener('dblclick', e => {
+  const d = S.area.draw; if (!d) return; e.preventDefault();
+  if (d.pts.length >= 2) { const a = d.pts[d.pts.length - 1], b = d.pts[d.pts.length - 2]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) < Math.max(1, cam.dist * 0.01)) d.pts.pop(); }
+  finishDraw();
+});
+$('areaMode').addEventListener('change', () => setAreaMode($('areaMode').value));
+$('drawAdd').onclick = () => startDraw(false);
+$('drawSub').onclick = () => startDraw(true);
+$('drawFinish').onclick = finishDraw; $('drawUndo').onclick = undoDrawPoint; $('drawCancel').onclick = cancelDraw; $('topView').onclick = topView;
+$('polyClear').onclick = clearPolys;
+$('polyList').addEventListener('click', e => { const b = e.target.closest('button[data-rm]'); if (b) removePoly(+b.dataset.rm); });
+new ResizeObserver(requestDraw).observe(canvas);
+
+/* theme */
+function onTheme() { readTheme(); if (S.m) { repaint(); rebuildOverlay(); updateLines(); } requestDraw(); }
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', onTheme);
+new MutationObserver(onTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+/* boot */
+renderExports(); renderPolyUI();
+if (!gl) { $('modelInfo').textContent = 'WebGL is not available in this browser, so the 3D view cannot start.'; }
+else { initGL(); initGL2(); readTheme(); $('demoBtn').click(); }
+window.__iso = { S, genViewpoints, computeField, metricsFor, loadBuffer, demoOBJ, autoClassify, refreshTargets, setSelection, selectFrom, scanVP, scanAny, targetGeometry, unionCount, csvSurfaces, csvBuildings, csvRegister, jsonReport, plyMesh, addToRegister, allUnions, buildingStats, scaleMax, repaint, setMode, setPick, reclassSelection, limitDistance, startDraw, finishDraw, inPoly, polyArea, groundZ, rescore, inspectNear, itemView };
+
+})();
+</script>
+</body>
+</html>
