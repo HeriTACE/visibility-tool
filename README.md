@@ -53,7 +53,10 @@ received.
 
 ## Cite and licence
 
-Cite the tool with its Zenodo DOI (follows with the first release). `CITATION.cff` holds the citation metadata.
+Cite the tool with its Zenodo DOI [10.5281/zenodo.25322585](https://doi.org/10.5281/zenodo.25322585), which
+represents all versions and always resolves to the latest one. Each release also has its own DOI (v1.0.0, the
+version of the D5.6 submission: [10.5281/zenodo.25322586](https://doi.org/10.5281/zenodo.25322586)).
+`CITATION.cff` holds the citation metadata.
 
 Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0), see `LICENSE`: you may share and adapt
 it for any purpose, with credit to the authors and a link to the licence.
